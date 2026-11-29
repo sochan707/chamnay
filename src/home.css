@@ -314,3 +314,14 @@ a { color:inherit }
 /* Figma icons are drawn in mauve (#965F73); lift them so they read on dark surfaces. */
 .dark img[src^="/figma/"] { filter:brightness(1.7) saturate(.8) }
 .dark .brand-mark img { filter:none }
+
+/* Monthly limits (CP-24): reuses the Home activity list styles */
+.limits { margin-top:28px }
+.limits-month { margin:5px 0 0; color:#786e73; font-size:11px }
+.dark .limits-month { color:var(--soft) }
+.limit-row .progress { margin-top:2px; height:6px }
+.limit-row[data-state="near"] .progress span { background:#d29a4a }
+.limit-row[data-state="over"] .progress span { background:#a33b4e }
+.limit-row[data-state="over"] .entry-amount { color:#a33b4e }
+.dark .limit-row[data-state="over"] .entry-amount { color:#f0a3b3 }
+@media (max-width:700px) { .limits { margin-top:24px } }

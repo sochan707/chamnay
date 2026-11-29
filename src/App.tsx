@@ -12,6 +12,7 @@ import {
 } from './lib/categories'
 import { DATE_RANGE_LABELS, deleteEntry, filterEntries, getSummary, hasFilters, localDate, NO_FILTERS, saveEntry, validateEntry, type DateRange, type EntryFilters, type EntryForm, type FormErrors } from './lib/expenses'
 import { readLedger, writeLedger, type LedgerV2 } from './lib/ledger'
+import { limitStatus, removeLimit, setLimit, validateLimit, type BudgetLimits } from './lib/budgets'
 import { Button } from '@/components/ui/button'
 import { Eye, EyeOff, Monitor, Moon, Sun } from 'lucide-react'
 import { applyTheme, readTheme, saveTheme, systemPrefersDark, type ThemeChoice } from './lib/theme'
@@ -134,7 +135,7 @@ function emptyEntry(today: string): EntryForm {
 
 function Home({ ledger, setLedger }: { ledger: LedgerV2; setLedger: React.Dispatch<React.SetStateAction<LedgerV2>> }) {
   const navigate = useNavigate()
-  const { entries, startingEntries, startingMonth, categories } = ledger
+  const { entries, startingEntries, startingMonth, categories, limits } = ledger
   const setEntries = (update: (entries: Transaction[]) => Transaction[]) => setLedger(old => ({ ...old, entries: update(old.entries) }))
   const [filters, setFilters] = useState<EntryFilters>(NO_FILTERS)
   const [editId, setEditId] = useState<string | null>(null)
@@ -202,10 +203,49 @@ function Home({ ledger, setLedger }: { ledger: LedgerV2; setLedger: React.Dispat
       const category = findCategory(categories, entry.categoryId)
       return <div className="entry" key={entry.id}>{entry.kind === 'income' ? <span className="entry-icon income"><img src={figmaIcon(9)} alt="" /></span> : <CategoryMark category={category} />}<div className="entry-info"><strong>{entry.title}</strong><small>{entry.kind === 'income' ? 'Income source' : category.name} · {displayDate(entry.date, today)}</small></div><strong className={`entry-amount ${entry.kind}`}>{entry.kind === 'income' ? '+' : '−'}{money(entry.amount)}</strong><div className="entry-actions"><button aria-label={`Edit ${entry.title}`} onClick={() => open(entry)}><img src={figmaIcon(7)} alt="" /></button><button aria-label={`Delete ${entry.title}`} onClick={() => setDeleteTarget(entry)}><img src={figmaIcon(8)} alt="" /></button></div></div>
     }) : <p className="entry-empty">No entries match these filters.</p>}</div></section><aside className="ahead" aria-labelledby="ahead-title"><div className="ahead-heading"><h2 id="ahead-title">A little look ahead</h2><img src={figmaIcon(10)} alt="" /></div><div className="ahead-grid"><article className="ahead-card bill"><span className="ahead-icon"><img src={figmaIcon(11)} alt="" /></span><small>Coming up</small><h3>Phone bill</h3><p>Due Nov 3</p><strong className="bill-amount">$18.00</strong><Link to="/bills">View bills <img src={figmaIcon(12)} alt="" /></Link></article><article className="ahead-card savings"><span className="ahead-icon"><img src={figmaIcon(13)} alt="" /></span><small>Savings goal</small><h3>$180.00 <span>of $300.00</span></h3><div className="savings-progress"><span /></div><Link to="/savings">See your goal <img src={figmaIcon(14)} alt="" /></Link></article></div></aside></div>
+    <Limits entries={entries} categories={categories} limits={limits} month={month} setLimits={update => setLedger(old => ({ ...old, limits: update(old.limits) }))} />
     <p className="sample-note">Sample starting figures for this prototype. Your changes are saved in this browser.</p>
     {dialog && <EntryDialog editId={editId} form={form} setForm={setForm} errors={errors} setErrors={setErrors} categories={categories} selectedCategory={selectedCategory} onClose={() => setDialog(false)} onSubmit={save} onManage={manageCategories} />}
     {deleteTarget && <Modal onClose={() => setDeleteTarget(null)} labelledBy="confirm-title" describedBy="confirm-description" role="alertdialog" className="confirm-dialog"><h2 id="confirm-title">Delete entry?</h2><p id="confirm-description">Delete “{deleteTarget.title}”? This cannot be undone.</p><div className="confirm-actions"><Button type="button" onClick={() => setDeleteTarget(null)}>Cancel</Button><Button type="button" className="delete-confirm" onClick={confirmDelete}>Delete entry</Button></div></Modal>}
   </>
+}
+
+function Limits({ entries, categories, limits, month, setLimits }: {
+  entries: Transaction[]
+  categories: Category[]
+  limits: BudgetLimits
+  month: string
+  setLimits: (update: (limits: BudgetLimits) => BudgetLimits) => void
+}) {
+  const [editor, setEditor] = useState<{ categoryId: string; amount: string; editing: boolean } | null>(null)
+  const [error, setError] = useState<string>()
+  const monthLabel = new Date(`${month}-01T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+  const limited = categories.filter(category => limits[category.id] !== undefined)
+
+  function openEditor(categoryId?: string) {
+    setError(undefined)
+    const id = categoryId ?? categories.find(category => limits[category.id] === undefined)?.id ?? categories[0].id
+    setEditor({ categoryId: id, amount: limits[id] !== undefined ? String(limits[id]) : '', editing: !!categoryId })
+  }
+
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!editor) return
+    const nextError = validateLimit(editor.amount)
+    setError(nextError)
+    if (nextError) return
+    setLimits(old => setLimit(old, editor.categoryId, Number(editor.amount)))
+    setEditor(null)
+  }
+
+  return <section className="activity limits" aria-labelledby="limits-title"><div className="activity-heading"><div><h2 id="limits-title">Monthly limits</h2><p className="limits-month">Spending in {monthLabel} · resets on the 1st</p></div><Button className="add-entry" onClick={() => openEditor()}><img src={figmaIcon(3)} alt="" />Set limit</Button></div><div className="entry-list">{limited.length ? limited.map(category => {
+    const limit = limits[category.id]
+    const { spent, remaining, percent } = limitStatus(entries, category.id, limit, month)
+    const state = remaining < 0 ? 'over' : percent >= 80 ? 'near' : 'ok'
+    return <div className="entry limit-row" key={category.id} data-state={state}><CategoryMark category={category} /><div className="entry-info"><strong>{category.name}</strong><small>{money(spent)} of {money(limit)}{state === 'near' ? ' · near limit' : ''}</small><div className="progress" role="progressbar" aria-label={`${category.name} limit used`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, percent)}><span style={{ width: `${Math.min(100, percent)}%` }} /></div></div><strong className="entry-amount">{remaining < 0 ? `${money(-remaining)} over` : `${money(remaining)} left`}</strong><div className="entry-actions"><button aria-label={`Edit ${category.name} limit`} onClick={() => openEditor(category.id)}><img src={figmaIcon(7)} alt="" /></button><button aria-label={`Remove ${category.name} limit`} onClick={() => setLimits(old => removeLimit(old, category.id))}><img src={figmaIcon(8)} alt="" /></button></div></div>
+  }) : <p className="entry-empty">No limits yet. Set one to see when a category is near or over its limit.</p>}</div>
+    {editor && <Modal onClose={() => setEditor(null)} labelledBy="limit-dialog-title"><div className="dialog-heading"><h2 id="limit-dialog-title">{editor.editing ? 'Edit limit' : 'Set limit'}</h2><button aria-label="Close" onClick={() => setEditor(null)}><X size={18} /></button></div><form noValidate onSubmit={save}><label>Category<select value={editor.categoryId} disabled={editor.editing} onChange={event => setEditor({ ...editor, categoryId: event.target.value, amount: limits[event.target.value] !== undefined ? String(limits[event.target.value]) : editor.amount })}>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label><label>Monthly limit<input data-autofocus type="number" inputMode="decimal" min="0.01" step="0.01" value={editor.amount} aria-invalid={!!error} aria-describedby={error ? 'limit-error' : undefined} onChange={event => { setEditor({ ...editor, amount: event.target.value }); setError(undefined) }} placeholder="0.00" />{error && <small className="field-error" id="limit-error" role="alert">{error}</small>}</label><Button type="submit" className="save-entry">Save limit</Button></form></Modal>}
+  </section>
 }
 
 function EntryDialog({ editId, form, setForm, errors, setErrors, categories, selectedCategory, onClose, onSubmit, onManage }: {
@@ -264,7 +304,7 @@ function Settings({ ledger, setLedger, theme, setTheme }: { ledger: LedgerV2; se
     setLedger(old => {
       const next = removeCustomCategory(old.categories, old.entries, deleteTarget.id, destinationId)
       const startingEntries = old.startingEntries.map(entry => entry.kind === 'expense' && entry.categoryId === deleteTarget.id ? { ...entry, categoryId: destinationId } : entry)
-      return { ...old, categories: next.categories, entries: next.entries, startingEntries }
+      return { ...old, categories: next.categories, entries: next.entries, startingEntries, limits: removeLimit(old.limits, deleteTarget.id) }
     })
     setDeleteTarget(null)
   }

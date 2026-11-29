@@ -59,19 +59,6 @@
   font-size: 12px;
   cursor: pointer;
 }
-.spending-primary, .mobile-add-expense {
-  min-height: 38px;
-  padding: 0 15px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--rose);
-  color: #35232c;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.spending-primary:hover, .mobile-add-expense:hover { background: #b97687; }
 .spending-page :is(button, select, input, summary):focus-visible { outline: 3px solid #733e50; outline-offset: 2px; }
 .spending-page ::selection { background: #f1cad5; color: var(--ink); }
 .spending-select:focus-within { border-color: #a86077; }
@@ -170,7 +157,6 @@
 .category-empty strong { color: #4a3d43; font-size: 12px; }
 
 .expenses-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 14px; }
-.mobile-add-expense { display: none; }
 .expense-filters .spending-select { min-width: 145px; height: 35px; }
 .date-filter { position: relative; z-index: 2; width: 185px; flex: none; }
 .date-filter summary {
@@ -313,7 +299,6 @@
 }
 @media (max-width: 400px) {
   .spending-header-actions { gap: 7px; }
-  .spending-primary { padding: 0 11px; }
   .category-donut { width: 96px; height: 96px; }
   .category-donut > div { width: 70px; height: 70px; }
   .category-donut strong { font-size: 13px; }

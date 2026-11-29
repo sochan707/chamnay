@@ -41,6 +41,7 @@ function readExpenseShortcuts(): ExpenseShortcut[] {
     const parsed: unknown = JSON.parse(saved)
     return isExpenseShortcuts(parsed) ? parsed : []
   } catch { return [] }
+}
 
 function readProfile(): Profile {
   try { return loadProfile(localStorage) } catch { return defaultProfile }

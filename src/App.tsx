@@ -166,22 +166,23 @@ function SettingsPage({ profile, onSave }: { profile: Profile; onSave: (profile:
   return <section className="settings-page" aria-labelledby="settings-title">
     <header className="settings-heading">
       <h1 id="settings-title">Settings</h1>
-      <p>Keep your profile current in this browser.</p>
     </header>
 
     <div className="settings-container">
       <section className="settings-section" aria-labelledby="settings-profile-title">
         <div className="settings-section-heading">
           <div><h2 id="settings-profile-title">Your profile</h2>
-          <p>Your details in this browser.</p></div>
+          </div>
           <button ref={editButton} className="settings-action settings-edit-button" type="button" onClick={() => { setDraft(profile); setErrors({}); setNotice(''); setEditOpen(true) }}>Edit profile</button>
         </div>
         <div className="settings-profile-summary">
-          {profile.avatar ? <img className="settings-avatar" src={profile.avatar} alt="Profile picture" /> : <span className="settings-avatar" aria-hidden="true">{initials(profile.displayName)}</span>}
-          <div className="settings-profile-copy"><strong>{profile.displayName}</strong><span>@{profile.username}</span></div>
+          <div className="settings-profile-identity">
+            {profile.avatar ? <img className="settings-avatar" src={profile.avatar} alt="Profile picture" /> : <span className="settings-avatar" aria-hidden="true">{initials(profile.displayName)}</span>}
+            <div className="settings-profile-copy"><strong>{profile.displayName}</strong></div>
+          </div>
+          <div className="settings-profile-handle"><span>Username</span><strong>@{profile.username}</strong></div>
         </div>
         {notice && <p className="settings-profile-notice" role="status">{notice}</p>}
-        <p className="settings-profile-hint">Profile changes stay on this browser after a reload. Account sync is not available yet.</p>
       </section>
 
       <section className="settings-section settings-appearance" aria-labelledby="settings-appearance-title">

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router'
 import { ArrowRight, PieChart, X } from 'lucide-react'
 import { demoBudget, demoTransactions, type Transaction } from './data/demo'
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import SpendingHistory from './SpendingHistory'
 import { Bills } from './components/Bills'
 import { isBillReminders, type BillReminder } from './lib/bills'
+import { defaultProfile, loadProfile, persistProfile, validateProfile, type Profile, type ProfileErrors } from './lib/profile'
 import './home.css'
 
 const icon = (n: number) => `/figma/icon-${n}.svg`
@@ -24,6 +25,14 @@ const nav = [
 
 function isTransactions(value: unknown): value is Transaction[] {
   return Array.isArray(value) && value.every(item => item && typeof item.id === 'string' && typeof item.title === 'string' && typeof item.category === 'string' && typeof item.date === 'string' && typeof item.amount === 'number' && Number.isFinite(item.amount) && (item.kind === 'expense' || item.kind === 'income'))
+}
+
+function readProfile(): Profile {
+  try { return loadProfile(localStorage) } catch { return defaultProfile }
+}
+
+function initials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() ?? '').join('') || 'U'
 }
 
 function readLedger(): Ledger {
@@ -47,17 +56,177 @@ function Navigation({ mobile = false }: { mobile?: boolean }) {
 
 function Shell() {
   const [ledger, setLedger] = useState<Ledger>(readLedger)
+  const [profile, setProfile] = useState<Profile>(readProfile)
   const setEntries = (update: (entries: Transaction[]) => Transaction[]) => setLedger(old => ({ ...old, entries: update(old.entries) }))
   useEffect(() => {
     try { localStorage.setItem(storageKey, JSON.stringify(ledger)) } catch { /* Browser storage may be disabled. */ }
   }, [ledger])
+  const saveProfileChanges = (next: Profile) => {
+    try {
+      persistProfile(localStorage, next)
+      setProfile(next)
+      return true
+    } catch { return false }
+  }
   const location = useLocation()
   const page = nav.find(item => item.to === location.pathname)?.label ?? 'Home'
-  return <div className="app-shell"><aside className="sidebar"><Brand /><p className="tagline">A little space for your money</p><Navigation /><div className="sidebar-note"><span><img src={icon(20)} alt="" /></span><strong>Small steps count.</strong><small>One clear day at a time.</small></div></aside><div className="main-shell"><header className="topbar"><div className="mobile-brand"><Brand /></div><div className="breadcrumb">Your space <span>/</span> {page}</div><div className="profile"><span>Sarin Meas</span><b>SM</b></div></header><main className="page"><Routes><Route path="/" element={<Home ledger={ledger} setEntries={setEntries} />} /><Route path="/history" element={<Home historyOnly ledger={ledger} setEntries={setEntries} />} /><Route path="/bills" element={null} /><Route path="/savings" element={<Planned title="Savings" />} /><Route path="/settings" element={<Planned title="Settings" />} /><Route path="*" element={<Planned title="Page not found" />} /></Routes><Bills active={location.pathname === '/bills'} /></main></div><Navigation mobile /></div>
+  return <div className="app-shell"><aside className="sidebar"><Brand /><p className="tagline">A little space for your money</p><Navigation /><div className="sidebar-note"><span><img src={icon(20)} alt="" /></span><strong>Small steps count.</strong><small>One clear day at a time.</small></div></aside><div className="main-shell"><header className="topbar"><div className="mobile-brand"><Brand /></div><div className="breadcrumb">Your space <span>/</span> {page}</div><div className="profile"><span>{profile.displayName}</span>{profile.avatar ? <img className="profile-photo" src={profile.avatar} alt="" /> : <b>{initials(profile.displayName)}</b>}</div></header><main className="page"><Routes><Route path="/" element={<Home ledger={ledger} setEntries={setEntries} />} /><Route path="/history" element={<Home historyOnly ledger={ledger} setEntries={setEntries} />} /><Route path="/bills" element={null} /><Route path="/savings" element={<Planned title="Savings" />} /><Route path="/settings" element={<SettingsPage profile={profile} onSave={saveProfileChanges} />} /><Route path="*" element={<Planned title="Page not found" />} /></Routes><Bills active={location.pathname === '/bills'} /></main></div><Navigation mobile /></div>
 }
 
 function Planned({ title }: { title: string }) {
   return <section className="planned"><h1>{title}</h1><p>This part of Chamnay is planned for a future prototype step.</p><Link to="/">Back to Home</Link></section>
+}
+
+function SettingsPage({ profile, onSave }: { profile: Profile; onSave: (profile: Profile) => boolean }) {
+  const [draft, setDraft] = useState(profile)
+  const [errors, setErrors] = useState<ProfileErrors>({})
+  const [notice, setNotice] = useState('')
+  const [editOpen, setEditOpen] = useState(false)
+  const [photoPending, setPhotoPending] = useState(false)
+  const photoInput = useRef<HTMLInputElement>(null)
+  const displayNameInput = useRef<HTMLInputElement>(null)
+  const editButton = useRef<HTMLButtonElement>(null)
+  const editDialog = useRef<HTMLDialogElement>(null)
+  const photoRequest = useRef(0)
+  useEffect(() => {
+    const dialog = editDialog.current
+    if (editOpen && dialog && !dialog.open) {
+      dialog.showModal()
+      displayNameInput.current?.focus()
+    } else if (!editOpen && dialog?.open) {
+      dialog.close()
+      editButton.current?.focus()
+    }
+  }, [editOpen])
+
+  function closeEditor() {
+    photoRequest.current += 1
+    setPhotoPending(false)
+    setEditOpen(false)
+  }
+
+  function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const nextErrors = { ...validateProfile(draft), avatar: errors.avatar }
+    if (photoPending) nextErrors.avatar = 'Wait for the photo to finish loading.'
+    setErrors(nextErrors)
+    if (Object.values(nextErrors).some(Boolean)) return
+    const saved = { ...draft, displayName: draft.displayName.trim(), username: draft.username.trim() }
+    if (!onSave(saved)) {
+      setErrors({ save: 'Could not save your profile in this browser. Check that storage is available and try again.' })
+      return
+    }
+    setDraft(saved)
+    setNotice('Profile saved in this browser.')
+    closeEditor()
+  }
+
+  function choosePhoto(file?: File) {
+    if (!file) return
+    const request = ++photoRequest.current
+    setPhotoPending(false)
+    if (!['image/jpeg', 'image/png'].includes(file.type)) { setErrors(old => ({ ...old, avatar: 'Choose a JPG or PNG image.' })); return }
+    if (file.size > 5 * 1024 * 1024) { setErrors(old => ({ ...old, avatar: 'Choose an image smaller than 5 MB.' })); return }
+    setPhotoPending(true)
+    setErrors(old => ({ ...old, avatar: undefined }))
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (request !== photoRequest.current) return
+      if (typeof reader.result !== 'string') { setErrors(old => ({ ...old, avatar: 'This image could not be opened.' })); setPhotoPending(false); return }
+      const image = new Image()
+      image.onload = () => {
+        if (request !== photoRequest.current) return
+        try {
+          const scale = Math.min(1, 512 / Math.max(image.width, image.height))
+          const canvas = document.createElement('canvas')
+          canvas.width = Math.max(1, Math.round(image.width * scale))
+          canvas.height = Math.max(1, Math.round(image.height * scale))
+          const context = canvas.getContext('2d')
+          if (!context) throw new Error('Canvas is unavailable')
+          context.drawImage(image, 0, 0, canvas.width, canvas.height)
+          setDraft(old => ({ ...old, avatar: canvas.toDataURL(file.type) }))
+          setErrors(old => ({ ...old, avatar: undefined }))
+        } catch { setErrors(old => ({ ...old, avatar: 'This image could not be processed.' })) }
+        setPhotoPending(false)
+      }
+      image.onerror = () => { if (request === photoRequest.current) { setErrors(old => ({ ...old, avatar: 'This image could not be opened.' })); setPhotoPending(false) } }
+      image.src = reader.result
+    }
+    reader.onerror = () => { if (request === photoRequest.current) { setErrors(old => ({ ...old, avatar: 'This image could not be read.' })); setPhotoPending(false) } }
+    try { reader.readAsDataURL(file) } catch { setErrors(old => ({ ...old, avatar: 'This image could not be read.' })); setPhotoPending(false) }
+  }
+
+  function removePhoto() {
+    photoRequest.current += 1
+    setPhotoPending(false)
+    setDraft(old => ({ ...old, avatar: null }))
+    setErrors(old => ({ ...old, avatar: undefined }))
+  }
+
+  return <section className="settings-page" aria-labelledby="settings-title">
+    <header className="settings-heading">
+      <h1 id="settings-title">Settings</h1>
+      <p>Keep your profile current in this browser.</p>
+    </header>
+
+    <div className="settings-container">
+      <section className="settings-section" aria-labelledby="settings-profile-title">
+        <div className="settings-section-heading">
+          <div><h2 id="settings-profile-title">Your profile</h2>
+          <p>Your details in this browser.</p></div>
+          <button ref={editButton} className="settings-action settings-edit-button" type="button" onClick={() => { setDraft(profile); setErrors({}); setNotice(''); setEditOpen(true) }}>Edit profile</button>
+        </div>
+        <div className="settings-profile-summary">
+          {profile.avatar ? <img className="settings-avatar" src={profile.avatar} alt="Profile picture" /> : <span className="settings-avatar" aria-hidden="true">{initials(profile.displayName)}</span>}
+          <div className="settings-profile-copy"><strong>{profile.displayName}</strong><span>@{profile.username}</span></div>
+        </div>
+        {notice && <p className="settings-profile-notice" role="status">{notice}</p>}
+        <p className="settings-profile-hint">Profile changes stay on this browser after a reload. Account sync is not available yet.</p>
+      </section>
+
+      <section className="settings-section settings-appearance" aria-labelledby="settings-appearance-title">
+        <div className="settings-section-heading">
+          <div><h2 id="settings-appearance-title">Appearance</h2>
+          <p>Make your space feel like yours.</p></div>
+        </div>
+        <div className="settings-theme-row">
+          <div className="settings-theme-copy">
+            <strong>Color theme</strong>
+            <span>Pick an accent color for Chamnay.</span>
+            <span className="settings-coming-soon">Coming soon</span>
+          </div>
+          <div className="settings-theme-preview" aria-hidden="true"><i /><i /><i /><i /></div>
+          <small>Theme choices will be designed in a later ticket.</small>
+        </div>
+      </section>
+    </div>
+
+    <dialog ref={editDialog} className="settings-edit-dialog" aria-labelledby="edit-profile-title" onCancel={event => { event.preventDefault(); closeEditor() }} onClick={event => { if (event.target === event.currentTarget) closeEditor() }}>
+      <div className="settings-edit-heading">
+        <div><h2 id="edit-profile-title">Edit profile</h2></div>
+        <button className="settings-dialog-close" type="button" aria-label="Close edit profile" onClick={closeEditor}><X size={18} /></button>
+      </div>
+      <form className="settings-edit-form" onSubmit={saveProfile} noValidate>
+        <div className="settings-picture-row">
+          {draft.avatar ? <img className="settings-avatar" src={draft.avatar} alt="Profile preview" /> : <span className="settings-avatar" aria-hidden="true">{initials(draft.displayName)}</span>}
+          <div className="settings-picture-copy"><strong>Profile picture</strong><small>JPG or PNG, up to 5 MB</small></div>
+          <input ref={photoInput} className="settings-file-input" type="file" accept="image/jpeg,image/png" aria-label="Choose a profile picture" onChange={event => { choosePhoto(event.currentTarget.files?.[0]); event.currentTarget.value = '' }} />
+          <button className="settings-action" type="button" onClick={() => photoInput.current?.click()}>Change photo</button>
+        </div>
+        {errors.avatar && <p className="settings-error" role="alert">{errors.avatar}</p>}
+        {draft.avatar && <button className="settings-text-action" type="button" onClick={removePhoto}>Remove photo</button>}
+        <div className="settings-fields">
+          <label>Display name<input ref={displayNameInput} value={draft.displayName} maxLength={60} aria-invalid={!!errors.displayName} onChange={event => { setDraft(old => ({ ...old, displayName: event.target.value })); setErrors(old => ({ ...old, displayName: undefined })) }} />{errors.displayName && <small className="settings-error">{errors.displayName}</small>}</label>
+          <label>Username<input value={draft.username} maxLength={20} aria-invalid={!!errors.username} onChange={event => { setDraft(old => ({ ...old, username: event.target.value })); setErrors(old => ({ ...old, username: undefined })) }} />{errors.username && <small className="settings-error">{errors.username}</small>}</label>
+        </div>
+        {errors.save && <p className="settings-error" role="alert">{errors.save}</p>}
+        <div className="settings-edit-actions">
+          <button className="settings-action" type="button" onClick={closeEditor}>Cancel</button>
+          <button className="settings-save" type="submit" disabled={photoPending}>{photoPending ? 'Loading photo…' : 'Save changes'}</button>
+        </div>
+      </form>
+    </dialog>
+  </section>
 }
 
 function Summary({ balance, spent }: { balance: number; spent: number }) {

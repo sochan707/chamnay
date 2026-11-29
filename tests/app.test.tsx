@@ -174,3 +174,43 @@ describe('spending history filters', () => {
     expect(titles.at(-1)).toBe('Old receipt')
   })
 })
+
+describe('monthly limits', () => {
+  it('sets a limit, updates it as expenses change, and removes it', async () => {
+    const user = userEvent.setup()
+    const ledger = createInitialLedger()
+    ledger.entries = []
+    ledger.startingEntries = []
+    localStorage.setItem(LEDGER_KEY_V2, JSON.stringify(ledger))
+    renderApp()
+    expect(screen.getByText(/no limits yet/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /set limit/i }))
+    const dialog = screen.getByRole('dialog', { name: /set limit/i })
+    await user.selectOptions(within(dialog).getByLabelText('Category'), 'food')
+    await user.type(within(dialog).getByRole('spinbutton'), '0')
+    await user.click(within(dialog).getByRole('button', { name: /save limit/i }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(/above zero/i)
+    await user.clear(within(dialog).getByRole('spinbutton'))
+    await user.type(within(dialog).getByRole('spinbutton'), '10')
+    await user.click(within(dialog).getByRole('button', { name: /save limit/i }))
+    const panel = screen.getByRole('region', { name: /monthly limits/i })
+    expect(within(panel).getByText('$0.00 of $10.00')).toBeInTheDocument()
+    expect(within(panel).getByText('$10.00 left')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /add entry/i }))
+    const entry = screen.getByRole('dialog', { name: /add entry/i })
+    await user.type(within(entry).getByLabelText('Title'), 'Big lunch')
+    await user.type(within(entry).getByLabelText('Amount'), '12.50')
+    await user.selectOptions(within(entry).getByLabelText('Category'), 'food')
+    await user.click(within(entry).getByRole('button', { name: /save entry/i }))
+    expect(within(panel).getByText('$2.50 over')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /delete Big lunch/i }))
+    await user.click(screen.getByRole('button', { name: /delete entry/i }))
+    expect(within(panel).getByText('$0.00 of $10.00')).toBeInTheDocument()
+    expect(within(panel).getByText('$10.00 left')).toBeInTheDocument()
+
+    await user.click(within(panel).getByRole('button', { name: /remove Food limit/i }))
+    expect(within(panel).getByText(/no limits yet/i)).toBeInTheDocument()
+  })
+})

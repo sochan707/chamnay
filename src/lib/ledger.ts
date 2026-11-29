@@ -1,6 +1,7 @@
 import { demoTransactions, type Transaction } from '../data/demo'
 import { categoryIdFromLegacyName, defaultCategories, isCategory, type Category } from './categories'
 import { localDate } from './expenses'
+import { normalizeLimits, type BudgetLimits } from './budgets'
 
 export const LEDGER_KEY_V1 = 'chamnay.ledger.v1'
 export const LEDGER_KEY_V2 = 'chamnay.ledger.v2'
@@ -11,6 +12,7 @@ export type LedgerV2 = {
   startingEntries: Transaction[]
   startingMonth: string
   categories: Category[]
+  limits: BudgetLimits
 }
 
 type StorageReader = Pick<Storage, 'getItem'>
@@ -58,6 +60,7 @@ export function createInitialLedger(): LedgerV2 {
     startingEntries: demoTransactions.map(entry => ({ ...entry })),
     startingMonth: localDate().slice(0, 7),
     categories: defaultCategories.map(category => ({ ...category })),
+    limits: {},
   }
 }
 
@@ -71,7 +74,7 @@ export function parseLedgerV2(value: unknown): LedgerV2 | null {
   const entries = normalizeV2Transactions(item.entries, categoryIds)
   const startingEntries = normalizeV2Transactions(item.startingEntries, categoryIds)
   if (!entries || !startingEntries) return null
-  return { version: 2, entries, startingEntries, startingMonth: item.startingMonth, categories }
+  return { version: 2, entries, startingEntries, startingMonth: item.startingMonth, categories, limits: normalizeLimits(item.limits, categoryIds) }
 }
 
 export function migrateLedgerV1(value: unknown): LedgerV2 | null {
@@ -81,7 +84,7 @@ export function migrateLedgerV1(value: unknown): LedgerV2 | null {
   const entries = normalizeV1Transactions(item.entries)
   const startingEntries = normalizeV1Transactions(item.startingEntries)
   if (!entries || !startingEntries) return null
-  return { version: 2, entries, startingEntries, startingMonth: item.startingMonth, categories: defaultCategories.map(category => ({ ...category })) }
+  return { version: 2, entries, startingEntries, startingMonth: item.startingMonth, categories: defaultCategories.map(category => ({ ...category })), limits: {} }
 }
 
 export function readLedger(storage: StorageReader = localStorage): LedgerV2 {

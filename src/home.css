@@ -32,6 +32,34 @@ a { color:inherit }
 .profile-photo { width:34px; height:34px; border-radius:50%; object-fit:cover }
 .page { max-width:1110px; margin:0 auto; padding:24px clamp(20px,3vw,40px) 20px }
 .summary { display:grid; grid-template-columns:55% 45%; min-height:224px; margin-top:0; overflow:hidden; border-radius:18px }
+.low-balance-alert { display:flex; align-items:flex-start; gap:13px; margin-top:16px; padding:16px 18px; border:1px solid #d9a0a9; border-radius:14px; background:#fff0ee; color:#713744 }
+.low-balance-alert svg { flex:none; margin-top:2px }
+.low-balance-alert div { flex:1; min-width:0 }
+.low-balance-alert strong { display:block; font-size:14px }
+.low-balance-alert p { margin:4px 0 0; font-size:12px; line-height:1.5 }
+.low-balance-alert a { align-self:center; flex:none; font-size:12px; font-weight:600; text-decoration:underline; text-underline-offset:3px }
+.settings-page { max-width:660px }
+.settings-page h1 { margin:4px 0 8px; font-size:30px; letter-spacing:-.8px }
+.settings-page>p { margin:0 0 24px; color:var(--soft); font-size:13px; line-height:1.5 }
+.settings-card { padding:24px; border:1px solid var(--line); border-radius:18px; background:var(--paper) }
+.settings-card-heading { display:flex; align-items:center; gap:13px; margin-bottom:24px }
+.settings-icon { display:grid; place-items:center; flex:none; width:42px; height:42px; border-radius:12px; background:#f6e7e8; color:#733e50 }
+.settings-card h2 { margin:0; font-size:17px }
+.settings-card-heading p { margin:4px 0 0; color:var(--soft); font-size:12px }
+.settings-card form { display:grid; justify-items:start; gap:8px }
+.settings-card label { font-size:13px; font-weight:550 }
+.threshold-field { display:flex; align-items:center; width:min(100%,300px); height:42px; padding:0 12px; border:1px solid var(--line); border-radius:9px; background:white }
+.threshold-field:focus-within { outline:2px solid var(--rose); outline-offset:2px }
+.threshold-field:has(input[aria-invalid="true"]) { border-color:#a33b4e }
+.threshold-field span { color:var(--soft) }
+.threshold-field input { width:100%; min-width:0; height:100%; padding-left:6px; border:0; outline:0; background:transparent; color:var(--ink) }
+.settings-card small { color:var(--soft); font-size:11px }
+.settings-card .field-error { color:#a33b4e }
+.settings-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px }
+.settings-actions button { min-height:38px }
+.save-threshold { background:var(--rose) !important; color:#35232c !important }
+.disable-threshold { border:1px solid var(--line) !important; background:var(--paper) !important; color:var(--ink) !important }
+.settings-message { margin:18px 0 0; color:#315b43; font-size:12px }
 .balance { position:relative; display:flex; align-items:center; min-width:0; overflow:hidden; background:#f5e4c4; padding:30px 36px }
 .balance-copy { position:relative; z-index:1; display:flex; flex-direction:column; align-items:flex-start; white-space:nowrap }
 .balance-copy>span { color:#6e5153; font-size:13px }
@@ -154,7 +182,8 @@ a { color:inherit }
 .shortcut-form-actions { display:flex; align-items:center; gap:8px }
 .shortcut-form-actions>button:not(.save-entry) { min-height:38px }
 .mobile-nav { display:none }
-.settings-page { --settings-space-1:4px; --settings-space-2:8px; --settings-space-3:12px; --settings-space-4:16px; --settings-space-6:24px; width:min(100%,1000px); margin:0 auto }
+.page-settings { max-width:1280px }
+.settings-page { --settings-space-1:4px; --settings-space-2:8px; --settings-space-3:12px; --settings-space-4:16px; --settings-space-6:24px; width:100%; max-width:none; margin:0 auto }
 .settings-heading { margin:0 0 var(--settings-space-6) }
 .settings-heading h1 { margin:0; color:var(--ink); font-size:34px; line-height:1.12; letter-spacing:-1.05px; font-weight:650 }
 .settings-heading p { margin:var(--settings-space-2) 0 0; color:var(--soft); font-size:13px }
@@ -245,6 +274,7 @@ a { color:inherit }
 @media (max-width:700px) { .sidebar { display:none } .main-shell { margin:0 } .topbar { height:62px; padding:0 16px } .mobile-brand { display:block } .mobile-brand .brand { gap:8px } .mobile-brand .brand-mark { width:28px; height:28px; border-radius:9px } .mobile-brand .brand-mark img { width:16px; height:16px } .mobile-brand .brand-name { font-size:17px; letter-spacing:-.7px } .breadcrumb,.profile>span { display:none } .profile b { width:34px; height:34px } .page { padding:18px 16px 88px; max-width:none } .mobile-nav { position:fixed; z-index:10; bottom:0; left:0; right:0; height:63px; display:grid; grid-template-columns:repeat(5,1fr); align-items:center; padding:0 8px; background:var(--paper); border-top:1px solid var(--line) } .mobile-nav .nav-link { height:48px; display:flex; flex-direction:column; justify-content:center; gap:3px; padding:0; border-radius:9px; font-size:10px } .mobile-nav .nav-link img,.mobile-nav .nav-link svg { width:20px; height:20px } }
 @media (max-width:375px) { .entry { gap:6px; padding-left:8px; padding-right:8px } .entry-actions button { width:23px } .entry-amount { font-size:10px } .ahead-card { padding:11px } .savings h3 { font-size:14px } .savings h3 span { font-size:9px } }
 @media (max-width:700px) { .filters { flex-wrap:nowrap } .filter-group { flex:1; max-width:none } }
+@media (max-width:700px) { .low-balance-alert { flex-wrap:wrap; padding:14px } .low-balance-alert a { margin-left:33px } .settings-card { padding:18px } }
 .field-error { color:#a33b4e; font-size:11px; line-height:1.3 }
 .entry-dialog [aria-invalid="true"] { border-color:#a33b4e }
 .confirm-dialog h2 { margin:0; font-size:20px }

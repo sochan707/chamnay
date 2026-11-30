@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router'
-import { ArrowRight, Pencil, PieChart, Plus, Trash2, X, Zap } from 'lucide-react'
+import { ArrowRight, BellRing, Pencil, PieChart, Plus, Trash2, X, Zap } from 'lucide-react'
 import { demoBudget, demoTransactions, type Transaction } from './data/demo'
 import { deleteEntry, filterEntries, getSummary, localDate, saveEntry, validateEntry, type EntryForm, type FormErrors } from './lib/expenses'
 import { Button } from '@/components/ui/button'
@@ -8,11 +8,13 @@ import SpendingHistory from './SpendingHistory'
 import { Bills } from './components/Bills'
 import { isBillReminders, type BillReminder } from './lib/bills'
 import { defaultProfile, loadProfile, persistProfile, validateProfile, type Profile, type ProfileErrors } from './lib/profile'
+import { isLowBalance, parseThreshold, validThreshold } from './lib/lowBalance'
 import './home.css'
 
 const icon = (n: number) => `/figma/icon-${n}.svg`
 const money = (n: number) => `${n < 0 ? '−' : ''}$${Math.abs(n).toFixed(2)}`
 const storageKey = 'chamnay.ledger.v1'
+const lowBalanceKey = 'chamnay.low-balance-threshold.v1'
 type Ledger = { entries: Transaction[]; startingEntries: Transaction[] }
 type ExpenseShortcut = { id: string; title: string; category: string; amount: number }
 type ShortcutDraft = Omit<ExpenseShortcut, 'id' | 'amount'> & { amount: string }
@@ -62,6 +64,15 @@ function readLedger(): Ledger {
   return { entries: demoTransactions, startingEntries: demoTransactions }
 }
 
+function readLowBalanceThreshold(): number | null {
+  try {
+    const saved = localStorage.getItem(lowBalanceKey)
+    if (saved === null) return null
+    const value: unknown = JSON.parse(saved)
+    return validThreshold(value) ? value : null
+  } catch { return null }
+}
+
 function Brand() {
   return <Link className="brand" to="/" aria-label="Chamnay home"><span className="brand-mark"><img src={icon(15)} alt="" /><i /></span><span className="brand-name">chamnay<span>.</span></span></Link>
 }
@@ -73,10 +84,17 @@ function Navigation({ mobile = false }: { mobile?: boolean }) {
 function Shell() {
   const [ledger, setLedger] = useState<Ledger>(readLedger)
   const [profile, setProfile] = useState<Profile>(readProfile)
+  const [lowBalanceThreshold, setLowBalanceThreshold] = useState<number | null>(readLowBalanceThreshold)
   const setEntries = (update: (entries: Transaction[]) => Transaction[]) => setLedger(old => ({ ...old, entries: update(old.entries) }))
   useEffect(() => {
     try { localStorage.setItem(storageKey, JSON.stringify(ledger)) } catch { /* Browser storage may be disabled. */ }
   }, [ledger])
+  useEffect(() => {
+    try {
+      if (lowBalanceThreshold === null) localStorage.removeItem(lowBalanceKey)
+      else localStorage.setItem(lowBalanceKey, JSON.stringify(lowBalanceThreshold))
+    } catch { /* Browser storage may be disabled. */ }
+  }, [lowBalanceThreshold])
   const saveProfileChanges = (next: Profile) => {
     try {
       persistProfile(localStorage, next)
@@ -86,14 +104,14 @@ function Shell() {
   }
   const location = useLocation()
   const page = nav.find(item => item.to === location.pathname)?.label ?? 'Home'
-  return <div className="app-shell"><aside className="sidebar"><Brand /><p className="tagline">A little space for your money</p><Navigation /><div className="sidebar-note"><span><img src={icon(20)} alt="" /></span><strong>Small steps count.</strong><small>One clear day at a time.</small></div></aside><div className="main-shell"><header className="topbar"><div className="mobile-brand"><Brand /></div><div className="breadcrumb">Your space <span>/</span> {page}</div><div className="profile"><span>{profile.displayName}</span>{profile.avatar ? <img className="profile-photo" src={profile.avatar} alt="" /> : <b>{initials(profile.displayName)}</b>}</div></header><main className="page"><Routes><Route path="/" element={<Home ledger={ledger} setEntries={setEntries} />} /><Route path="/history" element={<Home historyOnly ledger={ledger} setEntries={setEntries} />} /><Route path="/bills" element={null} /><Route path="/savings" element={<Planned title="Savings" />} /><Route path="/settings" element={<SettingsPage profile={profile} onSave={saveProfileChanges} />} /><Route path="*" element={<Planned title="Page not found" />} /></Routes><Bills active={location.pathname === '/bills'} /></main></div><Navigation mobile /></div>
+  return <div className="app-shell"><aside className="sidebar"><Brand /><p className="tagline">A little space for your money</p><Navigation /><div className="sidebar-note"><span><img src={icon(20)} alt="" /></span><strong>Small steps count.</strong><small>One clear day at a time.</small></div></aside><div className="main-shell"><header className="topbar"><div className="mobile-brand"><Brand /></div><div className="breadcrumb">Your space <span>/</span> {page}</div><div className="profile"><span>{profile.displayName}</span>{profile.avatar ? <img className="profile-photo" src={profile.avatar} alt="" /> : <b>{initials(profile.displayName)}</b>}</div></header><main className={`page${location.pathname === '/settings' ? ' page-settings' : ''}`}><Routes><Route path="/" element={<Home ledger={ledger} setEntries={setEntries} lowBalanceThreshold={lowBalanceThreshold} />} /><Route path="/history" element={<Home historyOnly ledger={ledger} setEntries={setEntries} lowBalanceThreshold={lowBalanceThreshold} />} /><Route path="/bills" element={null} /><Route path="/savings" element={<Planned title="Savings" />} /><Route path="/settings" element={<SettingsPage profile={profile} onSave={saveProfileChanges} threshold={lowBalanceThreshold} onThresholdChange={setLowBalanceThreshold} />} /><Route path="*" element={<Planned title="Page not found" />} /></Routes><Bills active={location.pathname === '/bills'} /></main></div><Navigation mobile /></div>
 }
 
 function Planned({ title }: { title: string }) {
   return <section className="planned"><h1>{title}</h1><p>This part of Chamnay is planned for a future prototype step.</p><Link to="/">Back to Home</Link></section>
 }
 
-function SettingsPage({ profile, onSave }: { profile: Profile; onSave: (profile: Profile) => boolean }) {
+function SettingsPage({ profile, onSave, threshold, onThresholdChange }: { profile: Profile; onSave: (profile: Profile) => boolean; threshold: number | null; onThresholdChange: (value: number | null) => void }) {
   const [draft, setDraft] = useState(profile)
   const [errors, setErrors] = useState<ProfileErrors>({})
   const [notice, setNotice] = useState('')
@@ -216,6 +234,7 @@ function SettingsPage({ profile, onSave }: { profile: Profile; onSave: (profile:
           <small>Theme choices will be designed in a later ticket.</small>
         </div>
       </section>
+      <LowBalanceSettings threshold={threshold} onChange={onThresholdChange} />
     </div>
 
     <dialog ref={editDialog} className="settings-edit-dialog" aria-labelledby="edit-profile-title" onCancel={event => { event.preventDefault(); closeEditor() }} onClick={event => { if (event.target === event.currentTarget) closeEditor() }}>
@@ -244,6 +263,35 @@ function SettingsPage({ profile, onSave }: { profile: Profile; onSave: (profile:
       </form>
     </dialog>
   </section>
+}
+
+function LowBalanceSettings({ threshold, onChange }: { threshold: number | null; onChange: (value: number | null) => void }) {
+  const [amount, setAmount] = useState(threshold === null ? '' : String(threshold))
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+
+  function saveThreshold(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const value = parseThreshold(amount)
+    if (value === null) {
+      setError('Enter an amount above zero, with up to two decimal places.')
+      setMessage('')
+      return
+    }
+    onChange(value)
+    setAmount(String(value))
+    setError('')
+    setMessage('Low-balance alert saved.')
+  }
+
+  function turnOff() {
+    onChange(null)
+    setAmount('')
+    setError('')
+    setMessage('Low-balance alert turned off.')
+  }
+
+  return <section className="settings-section" aria-labelledby="balance-alert-title"><div className="settings-section-heading"><div><h2 id="balance-alert-title">Low-balance alert</h2><p>Choose when Chamnay should warn you that your available money is running low.</p></div></div><div className="settings-card"><div className="settings-card-heading"><span className="settings-icon"><BellRing size={20} aria-hidden="true" /></span><div><h3>{threshold === null ? 'Off' : `On · Alerts below ${money(threshold)}`}</h3></div></div><form onSubmit={saveThreshold} noValidate><label htmlFor="balance-threshold">Alert me when my balance is below</label><div className="threshold-field"><span aria-hidden="true">$</span><input id="balance-threshold" type="number" min="0.01" step="0.01" inputMode="decimal" value={amount} placeholder="0.00" aria-invalid={!!error} aria-describedby={error ? 'threshold-error' : 'threshold-help'} onChange={event => { setAmount(event.target.value); setError(''); setMessage('') }} /></div>{error ? <small className="field-error" id="threshold-error" role="alert">{error}</small> : <small id="threshold-help">Enter an amount above zero.</small>}<div className="settings-actions"><Button type="submit" className="save-threshold">{threshold === null ? 'Turn on alert' : 'Save'}</Button>{threshold !== null && <Button type="button" className="disable-threshold" onClick={turnOff}>Turn off alert</Button>}</div></form>{message && <p className="settings-message" role="status">{message}</p>}</div></section>
 }
 
 function Summary({ balance, spent }: { balance: number; spent: number }) {
@@ -277,7 +325,7 @@ function QuickExpenses({ shortcuts, onChoose, onManage }: { shortcuts: ExpenseSh
   </section>
 }
 
-function Home({ historyOnly = false, ledger, setEntries }: { historyOnly?: boolean; ledger: Ledger; setEntries: (update: (entries: Transaction[]) => Transaction[]) => void }) {
+function Home({ historyOnly = false, ledger, setEntries, lowBalanceThreshold }: { historyOnly?: boolean; ledger: Ledger; setEntries: (update: (entries: Transaction[]) => Transaction[]) => void; lowBalanceThreshold: number | null }) {
   const { entries, startingEntries } = ledger
   const [nextBill] = useState(readNextBill)
   const [categoryFilter, setCategoryFilter] = useState('all')
@@ -391,6 +439,7 @@ function Home({ historyOnly = false, ledger, setEntries }: { historyOnly?: boole
     {historyOnly ? <SpendingHistory entries={entries} onEdit={open} onDelete={setDeleteTarget} /> : <>
     <Summary {...summary} />
     <QuickExpenses shortcuts={shortcuts} onChoose={chooseShortcut} onManage={() => openShortcutManager()} />
+    {lowBalanceThreshold !== null && isLowBalance(summary.balance, lowBalanceThreshold) && <div className="low-balance-alert" role="alert"><BellRing size={20} aria-hidden="true" /><div><strong>Low balance</strong><p>Your available balance of {money(summary.balance)} is below your {money(lowBalanceThreshold)} alert threshold.</p></div><Link to="/settings">Change alert</Link></div>}
     <div className="lower"><section className="activity" aria-labelledby="activity-title"><div className="activity-heading"><h2 id="activity-title">Money in & out</h2><Button className="add-entry" onClick={() => open()}><img src={icon(3)} alt="" />Add entry</Button></div>
       <div className="filters"><div className="filter-group"><div className="filter today-date" aria-label={`Showing today, ${fullDate(today)}`}><img src={icon(4)} alt="" /><time dateTime={today}>{fullDate(today)}</time></div><label className="filter"><select aria-label="Filter by category" value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}><option value="all">All categories</option>{categories.map(item => <option key={item}>{item}</option>)}</select><img className="chevron" src={icon(5)} alt="" /></label></div></div>
       <div className="entry-list" aria-label="Today's entries">{shown.length ? shown.map(entry => <div className="entry" key={entry.id}><span className={`entry-icon ${entry.kind}`}><img src={icon(entry.kind === 'income' ? 9 : 6)} alt="" /></span><div className="entry-info"><strong>{entry.title}</strong><small>{entry.kind === 'income' ? 'Income source' : entry.category} · <time dateTime={entry.date} title={entry.date}>{displayDate(entry.date, today)}</time></small></div><strong className={`entry-amount ${entry.kind}`}>{entry.kind === 'income' ? '+' : '−'}{money(entry.amount)}</strong><div className="entry-actions"><button aria-label={`Edit ${entry.title}`} onClick={() => open(entry)}><img src={icon(7)} alt="" /></button><button aria-label={`Delete ${entry.title}`} onClick={() => setDeleteTarget(entry)}><img src={icon(8)} alt="" /></button></div></div>) : <div className="entry-empty"><p>{entries.length ? `No ${categoryFilter === 'all' ? '' : `${categoryFilter} `}entries for today.` : 'No entries yet. Add your first entry to get started.'}</p>{filtersActive && <button type="button" onClick={clearFilters}>Clear filters</button>}</div>}</div>

@@ -182,7 +182,8 @@ a { color:inherit }
 .shortcut-form-actions { display:flex; align-items:center; gap:8px }
 .shortcut-form-actions>button:not(.save-entry) { min-height:38px }
 .mobile-nav { display:none }
-.settings-page { --settings-space-1:4px; --settings-space-2:8px; --settings-space-3:12px; --settings-space-4:16px; --settings-space-6:24px; width:min(100%,1000px); margin:0 auto }
+.page-settings { max-width:1280px }
+.settings-page { --settings-space-1:4px; --settings-space-2:8px; --settings-space-3:12px; --settings-space-4:16px; --settings-space-6:24px; width:100%; max-width:none; margin:0 auto }
 .settings-heading { margin:0 0 var(--settings-space-6) }
 .settings-heading h1 { margin:0; color:var(--ink); font-size:34px; line-height:1.12; letter-spacing:-1.05px; font-weight:650 }
 .settings-heading p { margin:var(--settings-space-2) 0 0; color:var(--soft); font-size:13px }

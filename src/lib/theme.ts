@@ -25,3 +25,26 @@ export function applyTheme(choice: ThemeChoice, prefersDark = systemPrefersDark(
   document.documentElement.classList.toggle('dark', dark)
   document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
 }
+
+// CP-26: accent palette, independent of light/dark. Colors live in home.css under [data-palette].
+export type Palette = 'rose' | 'sage' | 'ocean' | 'honey' | 'lavender'
+
+export const PALETTE_KEY = 'chamnay.palette'
+export const PALETTES: Palette[] = ['rose', 'sage', 'ocean', 'honey', 'lavender']
+
+export function readPalette(): Palette {
+  try {
+    const saved = localStorage.getItem(PALETTE_KEY)
+    return PALETTES.includes(saved as Palette) ? saved as Palette : 'rose'
+  } catch {
+    return 'rose'
+  }
+}
+
+export function savePalette(palette: Palette) {
+  try { localStorage.setItem(PALETTE_KEY, palette) } catch { /* storage blocked: choice lasts for this visit only */ }
+}
+
+export function applyPalette(palette: Palette) {
+  document.documentElement.dataset.palette = palette
+}

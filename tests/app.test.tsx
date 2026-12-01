@@ -133,6 +133,21 @@ describe('appearance', () => {
     expect(document.documentElement).not.toHaveClass('dark')
     expect(localStorage.getItem('chamnay.theme')).toBe('light')
   })
+
+  it('applies a color theme at once and keeps it after reopening', async () => {
+    const user = userEvent.setup()
+    localStorage.setItem('chamnay.palette', 'not-a-palette')
+    const { unmount } = renderApp('/settings')
+    expect(screen.getByRole('button', { name: 'Rose' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('button', { name: 'Ocean' }))
+    expect(document.documentElement.dataset.palette).toBe('ocean')
+    expect(localStorage.getItem('chamnay.palette')).toBe('ocean')
+
+    unmount()
+    renderApp('/settings')
+    expect(screen.getByRole('button', { name: 'Ocean' })).toHaveAttribute('aria-pressed', 'true')
+    expect(document.documentElement.dataset.palette).toBe('ocean')
+  })
 })
 
 describe('spending history filters', () => {

@@ -21,6 +21,7 @@ export function validateEntry(form: EntryForm): FormErrors {
   if (!/^\d+(\.\d{1,2})?$/.test(form.amount.trim()) || !Number.isFinite(amount) || amount <= 0) errors.amount = 'Enter an amount above zero, with up to two decimal places.'
   if (form.kind === 'expense' && !form.categoryId.trim()) errors.categoryId = 'Choose a category.'
   if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date) || Number.isNaN(new Date(`${form.date}T12:00:00`).getTime()) || localDate(new Date(`${form.date}T12:00:00`)) !== form.date) errors.date = 'Choose a valid date.'
+  else if (form.date > localDate()) errors.date = 'Choose today or an earlier date.'
   return errors
 }
 
@@ -35,16 +36,29 @@ export function deleteEntry(entries: Transaction[], id: string): Transaction[] {
   return entries.filter(item => item.id !== id)
 }
 
+// ISO calendar dates sort lexically; the stable sort keeps the newest saved
+// entry first when several entries share a date.
+export function newestFirst(entries: Transaction[]): Transaction[] {
+  return [...entries].sort((a, b) => b.date.localeCompare(a.date))
+}
+
+export function isWithinDateRange(date: string, from: string, to: string): boolean {
+  return (!from || date >= from) && (!to || date <= to)
+}
+
 const total = (entries: Transaction[], kind: Transaction['kind'], month?: string) =>
   entries.filter(entry => entry.kind === kind && (!month || entry.date.startsWith(month))).reduce((sum, entry) => sum + entry.amount, 0)
 
-export function getSummary(entries: Transaction[], startingEntries: Transaction[], startingBalance: number, startingSpent: number, month: string) {
+export function monthlySpending(entries: Transaction[], month: string): number {
+  return Math.round(total(entries, 'expense', month) * 100) / 100
+}
+
+export function getSummary(entries: Transaction[], startingEntries: Transaction[], startingBalance: number, month: string) {
   const incomeDelta = total(entries, 'income') - total(startingEntries, 'income')
   const expenseDelta = total(entries, 'expense') - total(startingEntries, 'expense')
-  const monthlyExpenseDelta = total(entries, 'expense', month) - total(startingEntries, 'expense', month)
   return {
     balance: Math.round((startingBalance + incomeDelta - expenseDelta) * 100) / 100,
-    spent: Math.round((startingSpent + monthlyExpenseDelta) * 100) / 100,
+    spent: monthlySpending(entries, month),
   }
 }
 

@@ -3,7 +3,7 @@ import type { Transaction } from '../data/demo'
 export type EntryForm = {
   title: string
   amount: string
-  category: string
+  categoryId: string
   date: string
   kind: Transaction['kind']
 }
@@ -19,14 +19,14 @@ export function validateEntry(form: EntryForm): FormErrors {
   const amount = Number(form.amount)
   if (!form.title.trim()) errors.title = 'Enter a title.'
   if (!/^\d+(\.\d{1,2})?$/.test(form.amount.trim()) || !Number.isFinite(amount) || amount <= 0) errors.amount = 'Enter an amount above zero, with up to two decimal places.'
-  if (!form.category.trim()) errors.category = 'Choose a category.'
+  if (form.kind === 'expense' && !form.categoryId.trim()) errors.categoryId = 'Choose a category.'
   if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date) || Number.isNaN(new Date(`${form.date}T12:00:00`).getTime()) || localDate(new Date(`${form.date}T12:00:00`)) !== form.date) errors.date = 'Choose a valid date.'
   else if (form.date > localDate()) errors.date = 'Choose today or an earlier date.'
   return errors
 }
 
 export function saveEntry(entries: Transaction[], form: EntryForm, id: string): Transaction[] {
-  const entry: Transaction = { id, title: form.title.trim(), amount: Number(form.amount), category: form.category, date: form.date, kind: form.kind }
+  const entry: Transaction = { id, title: form.title.trim(), amount: Number(form.amount), categoryId: form.kind === 'expense' ? form.categoryId : null, date: form.date, kind: form.kind }
   return entries.some(item => item.id === id)
     ? entries.map(item => item.id === id ? entry : item)
     : [entry, ...entries]
@@ -46,12 +46,6 @@ export function isWithinDateRange(date: string, from: string, to: string): boole
   return (!from || date >= from) && (!to || date <= to)
 }
 
-export function filterEntries(entries: Transaction[], from: string, to: string, category: string): Transaction[] {
-  return newestFirst(entries.filter(entry =>
-    isWithinDateRange(entry.date, from, to) && (category === 'all' || entry.category === category)
-  ))
-}
-
 const total = (entries: Transaction[], kind: Transaction['kind'], month?: string) =>
   entries.filter(entry => entry.kind === kind && (!month || entry.date.startsWith(month))).reduce((sum, entry) => sum + entry.amount, 0)
 
@@ -67,3 +61,45 @@ export function getSummary(entries: Transaction[], startingEntries: Transaction[
     spent: monthlySpending(entries, month),
   }
 }
+
+export type DateRange = 'all' | 'today' | 'yesterday' | 'week' | 'month' | 'custom'
+export const DATE_RANGE_LABELS: Record<DateRange, string> = {
+  all: 'All dates',
+  today: 'Today',
+  yesterday: 'Yesterday',
+  week: 'This week',
+  month: 'This month',
+  custom: 'Choose dates…',
+}
+export type EntryFilters = { range: DateRange; from: string; to: string; categoryIds: string[] }
+export const NO_FILTERS: EntryFilters = { range: 'all', from: '', to: '', categoryIds: [] }
+
+function shiftDays(date: string, days: number) {
+  const day = new Date(`${date}T12:00:00`)
+  day.setDate(day.getDate() + days)
+  return localDate(day)
+}
+
+// Inclusive [start, end] for a range; '' means no bound. Weeks run Monday to Sunday.
+export function rangeBounds(filters: EntryFilters, today: string): [string, string] {
+  switch (filters.range) {
+    case 'today': return [today, today]
+    case 'yesterday': { const day = shiftDays(today, -1); return [day, day] }
+    case 'week': { const start = shiftDays(today, -((new Date(`${today}T12:00:00`).getDay() + 6) % 7)); return [start, shiftDays(start, 6)] }
+    case 'month': return [`${today.slice(0, 7)}-01`, `${today.slice(0, 7)}-31`]
+    case 'custom': return filters.from && filters.to && filters.from > filters.to ? [filters.to, filters.from] : [filters.from, filters.to]
+    default: return ['', '']
+  }
+}
+
+// Newest date first; entries on the same date keep their saved order (newest added first).
+export function filterEntries(entries: Transaction[], filters: EntryFilters, today: string): Transaction[] {
+  const [start, end] = rangeBounds(filters, today)
+  return entries
+    .filter(entry => (!start || entry.date >= start) && (!end || entry.date <= end)
+      && (!filters.categoryIds.length || (entry.categoryId !== null && filters.categoryIds.includes(entry.categoryId))))
+    .sort((a, b) => b.date.localeCompare(a.date))
+}
+
+export const hasFilters = (filters: EntryFilters) =>
+  filters.range !== 'all' || filters.categoryIds.length > 0

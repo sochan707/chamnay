@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
 import type { Transaction } from './data/demo'
+import { findCategory, type Category } from './lib/categories'
 import { isWithinDateRange, localDate, monthlySpending, newestFirst } from './lib/expenses'
 import './spending-history.css'
 
@@ -20,6 +21,7 @@ const dayName = (date: Date) => date.toLocaleDateString('en-US', { weekday: 'sho
 
 type Props = {
   entries: Transaction[]
+  categories: Category[]
   onEdit: (entry: Transaction) => void
   onDelete: (entry: Transaction) => void
 }
@@ -50,10 +52,10 @@ function Trend({ entries, month }: { entries: Transaction[]; month: string }) {
   </section>
 }
 
-function Categories({ entries, month }: { entries: Transaction[]; month: string }) {
+function Categories({ entries, month, nameOf }: { entries: Transaction[]; month: string; nameOf: (entry: Transaction) => string }) {
   const total = entries.reduce((sum, entry) => sum + entry.amount, 0)
   const groups = Object.entries(entries.reduce<Record<string, number>>((totals, entry) => {
-    totals[entry.category] = (totals[entry.category] ?? 0) + entry.amount
+    totals[nameOf(entry)] = (totals[nameOf(entry)] ?? 0) + entry.amount
     return totals
   }, {})).sort((a, b) => b[1] - a[1])
   let angle = 0
@@ -71,7 +73,8 @@ function Categories({ entries, month }: { entries: Transaction[]; month: string 
   </section>
 }
 
-export default function SpendingHistory({ entries, onEdit, onDelete }: Props) {
+export default function SpendingHistory({ entries, categories: savedCategories, onEdit, onDelete }: Props) {
+  const nameOf = (entry: Transaction) => findCategory(savedCategories, entry.categoryId).name
   const expenses = useMemo(() => newestFirst(entries.filter(entry => entry.kind === 'expense')), [entries])
   const todayMonth = localDate().slice(0, 7)
   const months = useMemo(() => [...new Set([todayMonth, ...expenses.map(entry => entry.date.slice(0, 7))])].sort().reverse(), [expenses, todayMonth])
@@ -86,11 +89,11 @@ export default function SpendingHistory({ entries, onEdit, onDelete }: Props) {
   const monthly = expenses.filter(entry => entry.date.startsWith(month))
   const spent = monthlySpending(entries, month)
   const topCategory = Object.entries(monthly.reduce<Record<string, number>>((totals, entry) => {
-    totals[entry.category] = (totals[entry.category] ?? 0) + entry.amount
+    totals[nameOf(entry)] = (totals[nameOf(entry)] ?? 0) + entry.amount
     return totals
   }, {})).sort((a, b) => b[1] - a[1])[0]
-  const categories = [...new Set(expenses.map(entry => entry.category))].sort()
-  const filtered = expenses.filter(entry => isWithinDateRange(entry.date, dateFrom, dateTo) && (categoryFilter === 'all' || entry.category === categoryFilter))
+  const categories = [...new Set(expenses.map(nameOf))].sort()
+  const filtered = expenses.filter(entry => isWithinDateRange(entry.date, dateFrom, dateTo) && (categoryFilter === 'all' || nameOf(entry) === categoryFilter))
 
   function applyDateRange(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -125,9 +128,9 @@ export default function SpendingHistory({ entries, onEdit, onDelete }: Props) {
   return <div className="spending-page">
     <div className="spending-header"><div><h1>Spending history</h1><p className="spending-subtitle">See where your money went, one day at a time.</p></div><div className="spending-header-actions"><label className="spending-select"><span className="sr-only">Summary month</span><select value={month} onChange={event => setMonth(event.target.value)}>{months.map(item => <option key={item} value={item}>{monthLabel(item)}</option>)}</select></label></div></div>
     <section className="spending-stats" aria-label="Spending summary"><article className="spending-stat spent-stat"><span>Spent this month</span><strong>{cash(spent)}</strong><small>{new Date(`${month}-01T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</small><i className="stat-orbit one" /><i className="stat-orbit two" /></article><article className="spending-stat"><span>Transactions</span><strong>{monthly.length}</strong><small>Recorded this month</small></article><article className="spending-stat"><span>Top category</span><strong>{topCategory?.[0] ?? '—'}</strong><small>{topCategory ? `${cash(topCategory[1])} · ${Math.round(topCategory[1] / spent * 100)}% of spending` : 'No category yet'}</small></article></section>
-    <div className="spending-charts"><Trend entries={monthly} month={month} /><Categories entries={monthly} month={month} /></div>
+    <div className="spending-charts"><Trend entries={monthly} month={month} /><Categories entries={monthly} month={month} nameOf={nameOf} /></div>
     <section className="spending-expenses" aria-labelledby="past-expenses-title"><div className="expenses-heading"><div><h2 id="past-expenses-title">Past expenses</h2><p>Newest first · date, category, name and amount</p></div><div className="expense-filters"><details className="date-filter" ref={dateFilterRef}><summary aria-label={dateFrom && dateTo ? `Filter expense dates: ${fullDate(dateFrom)} to ${fullDate(dateTo)}` : 'Filter expense dates: all dates'}>{dateFrom && dateTo ? `${shortDate(dateFrom)} – ${shortDate(dateTo)}` : 'All dates'}</summary><form className="date-filter-panel" onSubmit={applyDateRange} noValidate><div className="date-filter-fields"><label>From<input type="date" name="from" value={draftFrom} aria-invalid={!!rangeError} onChange={event => { setDraftFrom(event.target.value); setRangeError('') }} /></label><label>To<input type="date" name="to" value={draftTo} aria-invalid={!!rangeError} onChange={event => { setDraftTo(event.target.value); setRangeError('') }} /></label></div>{rangeError && <p className="date-filter-error" role="alert">{rangeError}</p>}<div className="date-filter-actions"><button type="button" onClick={clearDateRange}>Clear</button><button type="submit">Apply dates</button></div></form></details><label className="spending-select"><span className="sr-only">Filter expense categories</span><select value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}><option value="all">All categories</option>{categories.map(item => <option key={item}>{item}</option>)}</select></label></div></div>
-      {filtered.length ? <div className="expenses-card"><div className="expenses-table-heading"><span>Expense</span><span>Category</span><span>Date</span><span>Amount</span></div><div className="expenses-list" key={`${dateFrom}:${dateTo}:${categoryFilter}`} role="region" aria-label="Past expenses list" tabIndex={filtered.length > 5 ? 0 : undefined}>{filtered.map(entry => <div className="expense-row" key={entry.id}><div className="expense-name"><span className={`expense-avatar category-${entry.category.toLowerCase()}`}>{entry.title.charAt(0).toUpperCase()}</span><div><strong>{entry.title}</strong><small>{entry.category} · {fullDate(entry.date)}</small></div></div><span className="expense-category">{entry.category}</span><time dateTime={entry.date}>{fullDate(entry.date)}</time><strong className="expense-value">−{cash(entry.amount)}</strong><div className="expense-row-actions"><button aria-label={`Edit ${entry.title}`} title="Edit expense" onClick={() => onEdit(entry)}><Pencil size={15} /></button><button aria-label={`Delete ${entry.title}`} title="Delete expense" onClick={() => onDelete(entry)}><Trash2 size={15} /></button></div></div>)}</div><div className="expenses-footer"><span>{filtered.length} {filtered.length === 1 ? 'expense' : 'expenses'}</span>{filtered.length > 5 && <span>Scroll to see older expenses</span>}</div></div> : <div className="expenses-empty"><div className="empty-wallet" aria-hidden="true"><span /><i /></div><h3>{expenses.length ? 'No matching expenses' : 'No expenses yet'}</h3><p>{expenses.length ? 'Try another date or category to find your expenses.' : 'Add your first expense from Home to start your spending story.'}</p></div>}
+      {filtered.length ? <div className="expenses-card"><div className="expenses-table-heading"><span>Expense</span><span>Category</span><span>Date</span><span>Amount</span></div><div className="expenses-list" key={`${dateFrom}:${dateTo}:${categoryFilter}`} role="region" aria-label="Past expenses list" tabIndex={filtered.length > 5 ? 0 : undefined}>{filtered.map(entry => <div className="expense-row" key={entry.id}><div className="expense-name"><span className={`expense-avatar category-${entry.categoryId}`}>{entry.title.charAt(0).toUpperCase()}</span><div><strong>{entry.title}</strong><small>{nameOf(entry)} · {fullDate(entry.date)}</small></div></div><span className="expense-category">{nameOf(entry)}</span><time dateTime={entry.date}>{fullDate(entry.date)}</time><strong className="expense-value">−{cash(entry.amount)}</strong><div className="expense-row-actions"><button aria-label={`Edit ${entry.title}`} title="Edit expense" onClick={() => onEdit(entry)}><Pencil size={15} /></button><button aria-label={`Delete ${entry.title}`} title="Delete expense" onClick={() => onDelete(entry)}><Trash2 size={15} /></button></div></div>)}</div><div className="expenses-footer"><span>{filtered.length} {filtered.length === 1 ? 'expense' : 'expenses'}</span>{filtered.length > 5 && <span>Scroll to see older expenses</span>}</div></div> : <div className="expenses-empty"><div className="empty-wallet" aria-hidden="true"><span /><i /></div><h3>{expenses.length ? 'No matching expenses' : 'No expenses yet'}</h3><p>{expenses.length ? 'Try another date or category to find your expenses.' : 'Add your first expense from Home to start your spending story.'}</p></div>}
     </section>
   </div>
 }

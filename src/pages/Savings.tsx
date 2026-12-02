@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { CheckCircle2, Pencil, Plus, Target, Trash2, Wallet, X } from 'lucide-react'
+import { Armchair, CarFront, CheckCircle2, GraduationCap, House, Laptop, Pencil, Plane, Plus, ShieldCheck, Target, Trash2, X, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { formatMoney } from '@/lib/report'
 import {
@@ -24,6 +24,18 @@ const emptyGoalForm = (): GoalFormValues => ({
   targetAmount: '',
   savedAmount: '0',
 })
+
+function goalSymbol(name: string): { Icon: LucideIcon; tone: 'accent' | 'companion' } {
+  const text = name.toLowerCase()
+  if (/car|vehicle/.test(text)) return { Icon: CarFront, tone: 'accent' }
+  if (/sofa|furniture|couch/.test(text)) return { Icon: Armchair, tone: 'accent' }
+  if (/trip|travel|flight|holiday/.test(text)) return { Icon: Plane, tone: 'companion' }
+  if (/home|house/.test(text)) return { Icon: House, tone: 'companion' }
+  if (/school|tuition|education/.test(text)) return { Icon: GraduationCap, tone: 'companion' }
+  if (/laptop|computer/.test(text)) return { Icon: Laptop, tone: 'accent' }
+  if (/emergency/.test(text)) return { Icon: ShieldCheck, tone: 'companion' }
+  return { Icon: Target, tone: 'accent' }
+}
 
 export function Savings({
   goals,
@@ -115,6 +127,19 @@ export function Savings({
     setSavedDialogGoal(null)
   }
 
+  function editSavedGoal() {
+    if (!savedDialogGoal) return
+    const goal = savedDialogGoal
+    setSavedDialogGoal(null)
+    openEditDialog(goal)
+  }
+
+  function deleteSavedGoal() {
+    if (!savedDialogGoal) return
+    setDeleteTarget(savedDialogGoal)
+    setSavedDialogGoal(null)
+  }
+
   function confirmDelete() {
     if (!deleteTarget) return
     onDeleteGoal(deleteTarget.id)
@@ -123,143 +148,75 @@ export function Savings({
 
   return (
     <>
-      <div className="intro">
-        <div>
-          <p className="greeting">Savings goals</p>
-          <h1>Save at your own pace.</h1>
-          <p className="subtitle">Set targets, update what you have set aside, and track your progress.</p>
-        </div>
-        <div className="intro-actions">
-          <Button type="button" className="add-entry" onClick={openAddDialog}>
-            <Plus size={16} />
-            <span>Add goal</span>
-          </Button>
-        </div>
-      </div>
-
-      <section className="savings-overview" aria-label="Savings goals summary">
-        <div className="savings-overview-main">
-          <span>Total saved across goals</span>
-          <strong>{formatMoney(totals.totalSaved)}</strong>
-          <p>
-            {goals.length === 0
-              ? 'Create a savings goal to start tracking.'
-              : `${goals.length} ${goals.length === 1 ? 'goal' : 'goals'} · ${totals.reachedCount} reached`}
-          </p>
-        </div>
-        <div className="savings-overview-plan">
-          <div className="plan-values">
-            <div>
-              <span>Combined target</span>
-              <strong>{formatMoney(totals.totalTarget)}</strong>
-            </div>
-            <div>
-              <span>Overall progress</span>
-              <strong>{totals.percent}%</strong>
-            </div>
-          </div>
-          <div className="savings-progress large" aria-hidden="true">
-            <span style={{ width: `${totals.clampedPercent}%` }} />
-          </div>
-        </div>
-      </section>
-
-      <section className="savings-section" aria-labelledby="goals-list-title">
-        <div className="activity-heading">
+      <div className="savings-page">
+        <header className="savings-header">
           <div>
+            <h1>Savings goals</h1>
+            <p>Set targets, update what you have set aside, and track your progress.</p>
+          </div>
+          <Button type="button" className="add-entry savings-add" onClick={openAddDialog}>
+            <Plus size={16} aria-hidden="true" />Add goal
+          </Button>
+        </header>
+
+        <section className="savings-overview" aria-label="Savings summary">
+          <div className="savings-overview-main">
+            <span>Total saved across goals</span>
+            <strong>{formatMoney(totals.totalSaved)}</strong>
+            <p>{goals.length === 0 ? 'Create a goal to start tracking.' : `${goals.length} ${goals.length === 1 ? 'goal' : 'goals'} · ${totals.reachedCount} reached`}</p>
+          </div>
+          <div className="savings-overview-plan">
+            <div className="plan-values">
+              <div><span>Combined target</span><strong>{formatMoney(totals.totalTarget)}</strong></div>
+              <div><span>Overall progress</span><strong>{totals.percent}%</strong></div>
+            </div>
+            <div className="savings-progress large" aria-hidden="true"><span style={{ width: `${totals.clampedPercent}%` }} /></div>
+          </div>
+        </section>
+
+        <section className="savings-section" aria-labelledby="goals-list-title">
+          <div className="activity-heading">
             <h2 id="goals-list-title">Your goals</h2>
-            <p>Changes are saved automatically in this browser.</p>
           </div>
-        </div>
-
-        {goals.length === 0 ? (
-          <div className="goals-empty">
-            <span className="goals-empty-icon" aria-hidden="true">
-              <Target size={22} />
-            </span>
-            <h3>No savings goals yet</h3>
-            <p>Add a goal with a name and target amount above zero to start seeing your progress.</p>
-            <Button type="button" className="add-entry" onClick={openAddDialog}>
-              <Plus size={16} />
-              <span>Add your first goal</span>
-            </Button>
-          </div>
-        ) : (
-          <div className="goals-grid">
-            {goals.map(goal => {
-              const progress = getGoalProgress(goal)
-              return (
-                <article className="goal-card" key={goal.id}>
-                  <div className="goal-card-top">
-                    <div className="goal-title-group">
-                      <span className={`goal-badge${progress.reached ? ' reached' : ''}`}>
-                        {progress.reached ? (
-                          <>
-                            <CheckCircle2 size={13} />
-                            <span>Goal reached</span>
-                          </>
-                        ) : (
-                          <span>{progress.percent}% saved</span>
-                        )}
-                      </span>
-                      <h3>{goal.name}</h3>
+          {goals.length === 0 ? (
+            <div className="goals-empty">
+              <span className="goals-empty-icon" aria-hidden="true"><Target size={24} /></span>
+              <h3>Your goals start here</h3>
+              <p>Add a savings target to track your progress.</p>
+              <Button type="button" className="add-entry" onClick={openAddDialog}><Plus size={16} aria-hidden="true" />Add your first goal</Button>
+            </div>
+          ) : (
+            <div className="goals-list">
+              {goals.map(goal => {
+                const progress = getGoalProgress(goal)
+                const { Icon, tone } = goalSymbol(goal.name)
+                return (
+                  <article className="goal-card" key={goal.id}>
+                    <span className="goal-symbol" data-tone={tone} aria-hidden="true">
+                      {progress.reached ? <CheckCircle2 size={25} /> : <Icon size={25} />}
+                    </span>
+                    <div className="goal-card-content">
+                      <div className="goal-card-heading">
+                        <h3>{goal.name}</h3>
+                        <p className="goal-card-amount">{formatMoney(goal.savedAmount)}<span> / {formatMoney(goal.targetAmount)}</span></p>
+                      </div>
+                      <div className="goal-card-subline">
+                        <span>{progress.reached ? 'Goal reached' : `${formatMoney(progress.remaining)} to go`}</span>
+                        <button type="button" className="goal-card-update" aria-label={`Update ${goal.name}`} onClick={() => openSavedDialog(goal)}>
+                          <Pencil size={16} aria-hidden="true" />
+                        </button>
+                      </div>
+                      <div className="goal-card-progress" role="progressbar" aria-label={`${goal.name} progress`} aria-valuemin={0} aria-valuemax={goal.targetAmount} aria-valuenow={Math.min(goal.savedAmount, goal.targetAmount)} aria-valuetext={`${formatMoney(goal.savedAmount)} of ${formatMoney(goal.targetAmount)}`}>
+                        <span style={{ width: `${progress.clampedPercent}%` }} />
+                      </div>
                     </div>
-                    <div className="entry-actions">
-                      <button
-                        type="button"
-                        aria-label={`Edit ${goal.name}`}
-                        onClick={() => openEditDialog(goal)}
-                      >
-                        <Pencil size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Delete ${goal.name}`}
-                        onClick={() => setDeleteTarget(goal)}
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="goal-amounts">
-                    <strong>{formatMoney(goal.savedAmount)}</strong>
-                    <span>of {formatMoney(goal.targetAmount)}</span>
-                  </div>
-
-                  <div
-                    className="savings-progress"
-                    role="progressbar"
-                    aria-label={`${goal.name} progress`}
-                    aria-valuemin={0}
-                    aria-valuemax={goal.targetAmount}
-                    aria-valuenow={goal.savedAmount}
-                  >
-                    <span style={{ width: `${progress.clampedPercent}%` }} />
-                  </div>
-
-                  <div className="goal-card-footer">
-                    <small>
-                      {progress.reached
-                        ? `Target met (${formatMoney(goal.savedAmount)} saved)`
-                        : `${formatMoney(progress.remaining)} left to go`}
-                    </small>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="update-saved-btn"
-                      onClick={() => openSavedDialog(goal)}
-                    >
-                      <Wallet size={14} />
-                      <span>Update saved</span>
-                    </Button>
-                  </div>
-                </article>
-              )
-            })}
-          </div>
-        )}
-      </section>
+                  </article>
+                )
+              })}
+            </div>
+          )}
+        </section>
+      </div>
 
       {goalDialogOpen && (
         <div
@@ -269,7 +226,7 @@ export function Savings({
           }}
         >
           <section
-            className="entry-dialog"
+            className="entry-dialog savings-dialog"
             role="dialog"
             aria-modal="true"
             aria-labelledby="goal-dialog-title"
@@ -281,6 +238,7 @@ export function Savings({
               </button>
             </div>
             <form noValidate onSubmit={handleGoalSubmit}>
+              <p className="dialog-subtitle">Give this goal a name and an amount to work toward.</p>
               <label>
                 Goal name
                 <input
@@ -326,7 +284,7 @@ export function Savings({
                 </label>
 
                 <label>
-                  Amount saved
+                  Already saved
                   <input
                     min="0"
                     step="0.01"
@@ -365,25 +323,24 @@ export function Savings({
           }}
         >
           <section
-            className="entry-dialog"
+            className="entry-dialog savings-dialog"
             role="dialog"
             aria-modal="true"
             aria-labelledby="saved-dialog-title"
           >
             <div className="dialog-heading">
-              <h2 id="saved-dialog-title">Update saved amount</h2>
+              <h2 id="saved-dialog-title">Update your progress</h2>
               <button type="button" aria-label="Close" onClick={() => setSavedDialogGoal(null)}>
                 <X size={18} />
               </button>
             </div>
             <form noValidate onSubmit={handleSavedSubmit}>
               <p className="dialog-subtitle">
-                Recording progress for <strong>{savedDialogGoal.name}</strong> (target{' '}
-                {formatMoney(savedDialogGoal.targetAmount)}).
+                <strong>{savedDialogGoal.name}</strong> · Target {formatMoney(savedDialogGoal.targetAmount)}
               </p>
 
               <label>
-                Amount saved
+                Total saved so far
                 <input
                   autoFocus
                   min="0"
@@ -406,7 +363,7 @@ export function Savings({
                 )}
               </label>
 
-              <div className="quick-add-row" aria-label="Quick add amounts">
+              <div className="quick-add-row" aria-label="Add to total saved">
                 {[10, 25, 50].map(step => (
                   <button
                     key={step}
@@ -422,6 +379,10 @@ export function Savings({
               <Button type="submit" className="save-entry">
                 Save progress
               </Button>
+              <div className="savings-dialog-tools">
+                <button type="button" onClick={editSavedGoal}><Pencil size={15} aria-hidden="true" /> Edit goal</button>
+                <button type="button" onClick={deleteSavedGoal}><Trash2 size={15} aria-hidden="true" /> Delete goal</button>
+              </div>
             </form>
           </section>
         </div>
@@ -435,7 +396,7 @@ export function Savings({
           }}
         >
           <section
-            className="entry-dialog confirm-dialog"
+            className="entry-dialog confirm-dialog savings-dialog"
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-dialog-title"

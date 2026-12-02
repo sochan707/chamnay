@@ -1,4 +1,5 @@
 import type { Transaction } from '@/data/demo'
+import { defaultCategories, findCategory } from '@/lib/categories'
 
 export type ReportPeriodKind = 'weekly' | 'monthly'
 
@@ -143,8 +144,9 @@ export function buildBudgetReport(
       income += entry.amount
     } else {
       expenses += entry.amount
-      const prev = categoryMap.get(entry.category) ?? { amount: 0, count: 0 }
-      categoryMap.set(entry.category, {
+      const categoryName = findCategory(defaultCategories, entry.categoryId).name
+      const prev = categoryMap.get(categoryName) ?? { amount: 0, count: 0 }
+      categoryMap.set(categoryName, {
         amount: roundMoney(prev.amount + entry.amount),
         count: prev.count + 1,
       })

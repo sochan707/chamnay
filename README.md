@@ -1,6 +1,6 @@
 # Chamnay
 
-A phone-friendly budget planner prototype for students. This repository currently contains the frontend app shell and a sample overview dashboard.
+A phone-friendly budget planner prototype for students. The dashboard includes expense entry, editing, deletion, and a monthly spending summary.
 
 ## Stack
 
@@ -25,8 +25,9 @@ npm run dev
 
 ```sh
 npm run typecheck
+npm test
 npm run lint
 npm run build
 ```
 
-Dashboard figures and transactions are sample data in `src/data/demo.ts`. The app does not store personal financial data. Browser storage may be added with transaction entry in a later prototype step.
+Home and Spending use the same transaction ledger. Adding, editing, or deleting an expense on either page updates both pages' monthly spending totals and the Home balance. In Settings, you can change the demo profile's display name, username, and picture, and set a positive low-balance threshold or turn the alert off. Home shows the alert whenever the current balance is below the threshold, including after income or expense changes. The prototype starts with sample transactions in `src/data/demo.ts` and saves changes in this browser's local storage. There is no account or server sync.

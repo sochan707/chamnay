@@ -137,6 +137,8 @@ function Shell() {
   const [ledger, setLedger] = useState<LedgerV2>(readLedger)
   useEffect(() => writeLedger(ledger), [ledger])
   const [profile, setProfile] = useState<Profile>(readProfile)
+  const [profileAvatarFailed, setProfileAvatarFailed] = useState(false)
+  useEffect(() => setProfileAvatarFailed(false), [profile.avatar])
   const [lowBalanceThreshold, setLowBalanceThreshold] = useState<number | null>(readLowBalanceThreshold)
   useEffect(() => {
     try {
@@ -182,7 +184,7 @@ function Shell() {
   function deleteSavingsGoal(id: string) {
     setSavingsGoals(old => old.filter(goal => goal.id !== id))
   }
-  return <div className="app-shell"><aside className="sidebar"><Brand /><Navigation /><div className="sidebar-note"><span><img src={figmaIcon(20)} alt="" /></span><strong>Small steps count.</strong><small>One clear day at a time.</small></div></aside><div className="main-shell"><header className="topbar"><div className="mobile-brand"><Brand /></div><div className="breadcrumb">Your space <span>/</span> {page}</div><div className="profile"><button type="button" className="theme-toggle" aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => setTheme(isDark ? 'light' : 'dark')}>{isDark ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}</button><span>{profile.displayName}</span>{profile.avatar ? <img className="profile-photo" src={profile.avatar} alt="" /> : <b>{initials(profile.displayName)}</b>}</div></header><main className={`page${location.pathname === '/settings' ? ' page-settings' : ''}`}><Routes><Route path="/" element={<Home ledger={ledger} setLedger={setLedger} lowBalanceThreshold={lowBalanceThreshold} savingsGoals={savingsGoals} />} /><Route path="/history" element={<Home historyOnly ledger={ledger} setLedger={setLedger} lowBalanceThreshold={lowBalanceThreshold} />} /><Route path="/settings" element={<Settings ledger={ledger} setLedger={setLedger} theme={theme} setTheme={setTheme} palette={palette} setPalette={setPalette} profile={profile} onSaveProfile={saveProfileChanges} threshold={lowBalanceThreshold} onThresholdChange={setLowBalanceThreshold} />} /><Route path="/bills" element={null} /><Route path="/savings" element={<Savings goals={savingsGoals} onAddGoal={addSavingsGoal} onUpdateGoal={updateSavingsGoal} onUpdateSavedAmount={updateSavedAmount} onDeleteGoal={deleteSavingsGoal} />} /><Route path="*" element={<Planned title="Page not found" />} /></Routes><Bills active={location.pathname === '/bills'} /></main></div><Navigation mobile /></div>
+  return <div className="app-shell"><aside className="sidebar"><Brand /><Navigation /><div className="sidebar-note"><span><img src={figmaIcon(20)} alt="" /></span><strong>Small steps count.</strong><small>One clear day at a time.</small></div></aside><div className="main-shell"><header className="topbar"><div className="mobile-brand"><Brand /></div><div className="breadcrumb">Your space <span>/</span> {page}</div><div className="profile"><button type="button" className="theme-toggle" aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => setTheme(isDark ? 'light' : 'dark')}>{isDark ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}</button><span>{profile.displayName}</span>{profile.avatar && !profileAvatarFailed ? <img className="profile-photo" src={profile.avatar} alt="" onError={() => setProfileAvatarFailed(true)} /> : <b>{initials(profile.displayName)}</b>}</div></header><main className={`page${location.pathname === '/settings' ? ' page-settings' : ''}`}><Routes><Route path="/" element={<Home ledger={ledger} setLedger={setLedger} lowBalanceThreshold={lowBalanceThreshold} savingsGoals={savingsGoals} />} /><Route path="/history" element={<Home historyOnly ledger={ledger} setLedger={setLedger} lowBalanceThreshold={lowBalanceThreshold} />} /><Route path="/settings" element={<Settings ledger={ledger} setLedger={setLedger} theme={theme} setTheme={setTheme} palette={palette} setPalette={setPalette} profile={profile} onSaveProfile={saveProfileChanges} threshold={lowBalanceThreshold} onThresholdChange={setLowBalanceThreshold} />} /><Route path="/bills" element={null} /><Route path="/savings" element={<Savings goals={savingsGoals} onAddGoal={addSavingsGoal} onUpdateGoal={updateSavingsGoal} onUpdateSavedAmount={updateSavedAmount} onDeleteGoal={deleteSavingsGoal} />} /><Route path="*" element={<Planned title="Page not found" />} /></Routes><Bills active={location.pathname === '/bills'} /></main></div><Navigation mobile /></div>
 }
 
 function Planned({ title }: { title: string }) {
@@ -434,6 +436,8 @@ function EntryDialog({ editId, fromShortcut, form, setForm, errors, setErrors, c
 
 function ProfileSettings({ profile, onSave }: { profile: Profile; onSave: (profile: Profile) => boolean }) {
   const [draft, setDraft] = useState(profile)
+  const [avatarFailed, setAvatarFailed] = useState(false)
+  useEffect(() => setAvatarFailed(false), [profile.avatar, draft.avatar])
   const [errors, setErrors] = useState<ProfileErrors>({})
   const [notice, setNotice] = useState('')
   const [editOpen, setEditOpen] = useState(false)
@@ -527,7 +531,7 @@ function ProfileSettings({ profile, onSave }: { profile: Profile; onSave: (profi
         </div>
         <div className="settings-profile-summary">
           <div className="settings-profile-identity">
-            {profile.avatar ? <img className="settings-avatar" src={profile.avatar} alt="Profile picture" /> : <span className="settings-avatar" aria-hidden="true">{initials(profile.displayName)}</span>}
+            {profile.avatar && !avatarFailed ? <img className="settings-avatar" src={profile.avatar} alt="Profile picture" onError={() => setAvatarFailed(true)} /> : <span className="settings-avatar" aria-hidden="true">{initials(profile.displayName)}</span>}
             <div className="settings-profile-copy"><strong>{profile.displayName}</strong></div>
           </div>
           <div className="settings-profile-handle"><span>Username</span><strong>@{profile.username}</strong></div>
@@ -543,7 +547,7 @@ function ProfileSettings({ profile, onSave }: { profile: Profile; onSave: (profi
       </div>
       <form className="settings-edit-form" onSubmit={saveProfile} noValidate>
         <div className="settings-picture-row">
-          {draft.avatar ? <img className="settings-avatar" src={draft.avatar} alt="Profile preview" /> : <span className="settings-avatar" aria-hidden="true">{initials(draft.displayName)}</span>}
+          {draft.avatar && !avatarFailed ? <img className="settings-avatar" src={draft.avatar} alt="Profile preview" onError={() => setAvatarFailed(true)} /> : <span className="settings-avatar" aria-hidden="true">{initials(draft.displayName)}</span>}
           <div className="settings-picture-copy"><strong>Profile picture</strong><small>JPG or PNG, up to 5 MB</small></div>
           <input ref={photoInput} className="settings-file-input" type="file" accept="image/jpeg,image/png" aria-label="Choose a profile picture" onChange={event => { choosePhoto(event.currentTarget.files?.[0]); event.currentTarget.value = '' }} />
           <button className="settings-action" type="button" onClick={() => photoInput.current?.click()}>Change photo</button>

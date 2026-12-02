@@ -6,11 +6,11 @@ import { compareMonths, isWithinDateRange, localDate, monthlySpending, newestFir
 import './spending-history.css'
 
 const palette: Record<string, string> = {
-  Food: '#c88998',
-  Transport: '#f6ad96',
-  Shopping: '#f7d59e',
-  Bills: '#90a0b8',
-  Other: '#bba7b9',
+  Food: 'var(--rose)',
+  Transport: 'var(--palette-companion)',
+  Shopping: 'var(--rose-strong)',
+  Bills: 'var(--palette-companion-text)',
+  Other: 'var(--rose-ring)',
 }
 
 const cash = (amount: number) => `$${amount.toFixed(2)}`
@@ -45,7 +45,7 @@ function Trend({ entries, month }: { entries: Transaction[]; month: string }) {
     <div className="trend-plot">
       <svg viewBox="0 0 500 190" role="img" aria-label={hasData ? `Daily spending over seven days: ${values.map((value, index) => `${days[index].label} ${cash(value)}`).join(', ')}` : 'No spending in the last seven days'} preserveAspectRatio="none">
         {[0, 1, 2, 3, 4].map(index => <g key={index}><line className="trend-grid" x1="45" x2="477" y1={25 + index * 30} y2={25 + index * 30} /><text className="trend-y" x="0" y={29 + index * 30}>{cash(peak * (4 - index) / 4).replace('.00', '')}</text></g>)}
-        {hasData ? <><polygon points={area} fill="#f7e9ed" /><polyline points={points} fill="none" stroke="#b45f78" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />{values.map((value, index) => <circle key={days[index].key} cx={45 + index * 72} cy={145 - value / peak * 120} r="3.8" fill="#fffdfa" stroke="#b45f78" strokeWidth="1.7" vectorEffect="non-scaling-stroke" />)}</> : <><line className="trend-zero" x1="45" x2="477" y1="145" y2="145" /><text className="trend-empty" x="261" y="91" textAnchor="middle">{entries.length ? 'No spending in this 7-day period' : 'Add an expense to see your trend'}</text></>}
+        {hasData ? <><polygon points={area} fill="var(--rose-soft)" /><polyline points={points} fill="none" stroke="var(--rose-strong)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />{values.map((value, index) => <circle key={days[index].key} cx={45 + index * 72} cy={145 - value / peak * 120} r="3.8" fill="var(--paper)" stroke="var(--rose-strong)" strokeWidth="1.7" vectorEffect="non-scaling-stroke" />)}</> : <><line className="trend-zero" x1="45" x2="477" y1="145" y2="145" /><text className="trend-empty" x="261" y="91" textAnchor="middle">{entries.length ? 'No spending in this 7-day period' : 'Add an expense to see your trend'}</text></>}
         {days.map((day, index) => <text className="trend-x" key={day.key} x={45 + index * 72} y="179" textAnchor="middle">{day.label}</text>)}
       </svg>
     </div>
@@ -66,7 +66,7 @@ function Categories({ entries, month, nameOf }: { entries: Transaction[]; month:
   })
 
   return <section className="spending-panel categories-panel" aria-labelledby="categories-title"><div className="spending-panel-heading"><div><h2 id="categories-title">Where it went</h2><p>Spending by category</p></div></div>
-    <div className="categories-content"><div className="category-donut" role="img" aria-label={total ? groups.map(([name, amount]) => `${name} ${Math.round(amount / total * 100)}%`).join(', ') : 'No spending categories yet'} style={{ background: total ? `conic-gradient(${segments.join(', ')})` : '#eae3de' }}><div><strong>{cash(total)}</strong><small>total</small></div></div>
+    <div className="categories-content"><div className="category-donut" role="img" aria-label={total ? groups.map(([name, amount]) => `${name} ${Math.round(amount / total * 100)}%`).join(', ') : 'No spending categories yet'} style={{ background: total ? `conic-gradient(${segments.join(', ')})` : 'var(--rose-ring)' }}><div><strong>{cash(total)}</strong><small>total</small></div></div>
       {groups.length ? <ul className="category-legend">{groups.map(([category, amount]) => <li key={category}><span className="category-color" style={{ background: palette[category] ?? palette.Other }} /><strong>{category}</strong><span>{Math.round(amount / total * 100)}%</span></li>)}</ul> : <p className="category-empty"><strong>No categories</strong><span>to show yet</span></p>}
     </div>
     <span className="sr-only">{monthLabel(month)} category totals</span>

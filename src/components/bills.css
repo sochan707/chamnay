@@ -46,7 +46,7 @@
 .bill-form-actions { display:flex; justify-content:flex-end; gap:9px; margin-top:2px }
 .bill-form-actions button { min-height:38px }
 .bill-cancel { background:#f1ecea !important; color:#51474c !important }
-.bill-save { background:#315b43 !important; color:white !important }
+.bill-save { background:var(--rose) !important; color:var(--rose-on) !important }
 .bill-section-heading { display:flex; align-items:center; justify-content:space-between; margin:0 0 12px }
 .bill-section-heading>div { display:flex; align-items:baseline; gap:10px }
 .bill-section-heading h2,.closed-bills h2 { margin:0; font-size:18px; font-weight:600; letter-spacing:-.3px }

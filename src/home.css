@@ -28,7 +28,7 @@ a { color:inherit }
 .brand-name { font-size:21px; font-weight:650; letter-spacing:-.95px }
 .brand-name span { color:var(--rose) }
 .tagline { margin:16px 0 32px 1px; font-size:11px; color:#776d71; letter-spacing:.11px }
-.side-nav { display:grid; gap:5px }
+.side-nav { display:grid; gap:5px; margin-top:16px }
 .nav-link { display:flex; align-items:center; gap:13px; height:45px; padding:0 13px; border-radius:12px; text-decoration:none; font-size:14px; color:#716972; transition:background .15s }
 .nav-link:hover { background:var(--rose-tint) }
 .nav-link.active { background:var(--rose-soft); color:var(--rose-deep) }

@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
+import { defaultCategories, findCategory } from '@/lib/categories'
 import {
   formatDisplayDate,
   formatMoney,
@@ -189,7 +190,7 @@ export function createBudgetReportPdf(report: BudgetReport): jsPDF {
       body: report.entries.map(entry => [
         sanitizePdfText(formatDisplayDate(entry.normalizedDate)),
         sanitizePdfText(entry.title),
-        sanitizePdfText(entry.kind === 'income' ? 'Income' : entry.category),
+        sanitizePdfText(entry.kind === 'income' ? 'Income' : findCategory(defaultCategories, entry.categoryId).name),
         entry.kind === 'income' ? 'Income' : 'Expense',
         entry.kind === 'income' ? `+${formatMoney(entry.amount)}` : `-${formatMoney(entry.amount)}`,
       ]),

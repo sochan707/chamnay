@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router'
 import {
   ArrowRight, BellRing, BookOpen, Bus, Coffee, Gamepad2, Gauge, Gift, HeartPulse, House, Pencil, PieChart, Plus,
-  ReceiptText, Shapes, ShoppingBag, Tag, Trash2, Utensils, X, Zap, type LucideIcon,
+  ReceiptText, Shapes, ShoppingBag, Tag, Trash2, Utensils, X, type LucideIcon,
 } from 'lucide-react'
 import { demoBudget, type Transaction } from './data/demo'
 import {
@@ -200,7 +200,7 @@ function readNextBill(): BillReminder | null {
 
 function QuickExpenses({ shortcuts, categories, onChoose, onManage }: { shortcuts: ExpenseShortcut[]; categories: Category[]; onChoose: (shortcut: ExpenseShortcut) => void; onManage: () => void }) {
   return <section className="quick-expenses" aria-labelledby="quick-expenses-title">
-    <div className="quick-expenses-heading"><div><span className="quick-expenses-icon"><Zap size={16} aria-hidden="true" /></span><div><h2 id="quick-expenses-title">Quick expenses</h2><p>Common expenses, ready when you are.</p></div></div><Button type="button" className="manage-shortcuts" onClick={onManage}><Pencil size={14} aria-hidden="true" />Manage</Button></div>
+    <div className="quick-expenses-heading"><h2 id="quick-expenses-title">Quick expenses</h2><Button type="button" className="manage-shortcuts" onClick={onManage}>Manage shortcuts</Button></div>
     {shortcuts.length ? <div className="quick-expenses-list">{shortcuts.map(shortcut => <button className="quick-expense" key={shortcut.id} type="button" onClick={() => onChoose(shortcut)}><span><strong>{shortcut.title}</strong><small>{findCategory(categories, shortcut.categoryId).name}</small></span><b>{money(shortcut.amount)}</b></button>)}</div> : <p className="quick-expenses-empty">Save a shortcut for an expense you make often.</p>}
   </section>
 }
@@ -209,7 +209,7 @@ const emptyShortcut: ShortcutDraft = { title: '', categoryId: '', amount: '' }
 
 function Home({ historyOnly = false, ledger, setLedger, lowBalanceThreshold }: { historyOnly?: boolean; ledger: LedgerV2; setLedger: React.Dispatch<React.SetStateAction<LedgerV2>>; lowBalanceThreshold: number | null }) {
   const navigate = useNavigate()
-  const { entries, startingEntries, categories, limits } = ledger
+  const { entries, startingEntries, categories } = ledger
   const setEntries = (update: (entries: Transaction[]) => Transaction[]) => setLedger(old => ({ ...old, entries: update(old.entries) }))
   const [nextBill] = useState(readNextBill)
   const [filters, setFilters] = useState<EntryFilters>(NO_FILTERS)

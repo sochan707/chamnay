@@ -229,3 +229,34 @@ describe('monthly limits', () => {
     expect(within(panel).getByText(/no limits yet/i)).toBeInTheDocument()
   })
 })
+
+describe('month comparison', () => {
+  it('compares this month with last month and updates when an expense is deleted', async () => {
+    const user = userEvent.setup()
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const now = new Date()
+    const last = new Date(now.getFullYear(), now.getMonth() - 1, 15)
+    const thisDay = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`
+    const lastDay = `${last.getFullYear()}-${pad(last.getMonth() + 1)}-15`
+    const ledger = createInitialLedger()
+    ledger.startingEntries = []
+    ledger.entries = [
+      { id: 'n1', title: 'Noodles', categoryId: 'food', date: thisDay, amount: 12, kind: 'expense' },
+      { id: 'l1', title: 'Rice', categoryId: 'food', date: lastDay, amount: 5, kind: 'expense' },
+      { id: 'l2', title: 'Bus pass', categoryId: 'transport', date: lastDay, amount: 3, kind: 'expense' },
+    ]
+    localStorage.setItem(LEDGER_KEY_V2, JSON.stringify(ledger))
+    renderApp('/history')
+    const panel = screen.getByRole('region', { name: /compared with last month/i })
+    expect(within(panel).getByText('$4.00 more')).toBeInTheDocument()
+    const food = within(panel).getByRole('row', { name: /^Food/ })
+    expect(within(food).getByText('$7.00 more')).toBeInTheDocument()
+    const transport = within(panel).getByRole('row', { name: /^Transport/ })
+    expect(within(transport).getByText('$3.00 less')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /delete Noodles/i }))
+    await user.click(screen.getByRole('button', { name: /delete entry/i }))
+    expect(within(panel).getByText('No expenses')).toBeInTheDocument()
+    expect(within(panel).getByText('$8.00 less')).toBeInTheDocument()
+  })
+})

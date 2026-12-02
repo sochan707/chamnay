@@ -5,7 +5,7 @@ import { transformWithOxc } from 'vite'
 
 const source = readFileSync(new URL('../src/lib/expenses.ts', import.meta.url), 'utf8')
 const { code } = await transformWithOxc(source, 'expenses.ts')
-const { validateEntry, saveEntry, deleteEntry, getSummary, monthlySpending, newestFirst, isWithinDateRange, filterEntries, rangeBounds, localDate, NO_FILTERS } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)
+const { validateEntry, saveEntry, deleteEntry, getSummary, monthlySpending, previousMonth, compareMonths, newestFirst, isWithinDateRange, filterEntries, rangeBounds, localDate, NO_FILTERS } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)
 
 const base = [
   { id: 'income', title: 'Allowance', categoryId: null, date: '2026-11-01', amount: 200, kind: 'income' },
@@ -113,4 +113,30 @@ test('category filter shows entries from any picked category and leaves out inco
   ]
   assert.deepEqual(filterEntries(entries, { ...NO_FILTERS, categoryIds: ['food', 'transport'] }, '2026-11-17').map(e => e.id), ['food', 'bus'])
   assert.equal(filterEntries(entries, { ...NO_FILTERS, categoryIds: ['food'], range: 'today' }, '2026-11-17').length, 0)
+})
+
+test('previous month rolls back across the year', () => {
+  assert.equal(previousMonth('2026-11'), '2026-10')
+  assert.equal(previousMonth('2026-01'), '2025-12')
+})
+
+test('compares two months overall and by category, including a month with no expenses', () => {
+  const nameOf = entry => entry.categoryId
+  const entries = [
+    { id: 'a', title: 'Lunch', categoryId: 'food', date: '2026-11-03', amount: 10.1, kind: 'expense' },
+    { id: 'b', title: 'Dinner', categoryId: 'food', date: '2026-10-20', amount: 4, kind: 'expense' },
+    { id: 'c', title: 'Bus', categoryId: 'transport', date: '2026-10-05', amount: 3, kind: 'expense' },
+    { id: 'd', title: 'Pay', categoryId: null, date: '2026-11-01', amount: 500, kind: 'income' },
+    { id: 'e', title: 'Old', categoryId: 'food', date: '2026-09-30', amount: 99, kind: 'expense' },
+  ]
+  const result = compareMonths(entries, '2026-11', nameOf)
+  assert.equal(result.previousMonth, '2026-10')
+  assert.deepEqual([result.current, result.previous, result.difference], [10.1, 7, 3.1])
+  assert.deepEqual(result.categories, [
+    { name: 'food', current: 10.1, previous: 4, difference: 6.1 },
+    { name: 'transport', current: 0, previous: 3, difference: -3 },
+  ])
+  const empty = compareMonths(entries, '2026-12', nameOf)
+  assert.deepEqual([empty.current, empty.previous, empty.difference], [0, 10.1, -10.1])
+  assert.deepEqual(compareMonths([], '2026-11', nameOf).categories, [])
 })

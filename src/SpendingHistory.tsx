@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react'
-import { Pencil, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Minus, Pencil, Trash2 } from 'lucide-react'
 import type { Transaction } from './data/demo'
 import { findCategory, type Category } from './lib/categories'
-import { isWithinDateRange, localDate, monthlySpending, newestFirst } from './lib/expenses'
+import { compareMonths, isWithinDateRange, localDate, monthlySpending, newestFirst } from './lib/expenses'
 import './spending-history.css'
 
 const palette: Record<string, string> = {
@@ -73,6 +73,34 @@ function Categories({ entries, month, nameOf }: { entries: Transaction[]; month:
   </section>
 }
 
+// "$4.00 more" / "$4.00 less" / "No change"; the arrow is decoration, the words carry the direction.
+function Change({ amount }: { amount: number }) {
+  const direction = amount > 0 ? 'up' : amount < 0 ? 'down' : 'same'
+  const Icon = direction === 'up' ? ArrowUp : direction === 'down' ? ArrowDown : Minus
+  return <span className={`compare-change ${direction}`}><Icon size={13} aria-hidden="true" />{direction === 'same' ? 'No change' : `${cash(Math.abs(amount))} ${direction === 'up' ? 'more' : 'less'}`}</span>
+}
+
+function MonthComparison({ entries, month, nameOf }: { entries: Transaction[]; month: string; nameOf: (entry: Transaction) => string }) {
+  const result = compareMonths(entries, month, nameOf)
+  const now = monthLabel(month)
+  const before = monthLabel(result.previousMonth)
+  const total = (amount: number) => amount ? cash(amount) : 'No expenses'
+
+  return <section className="spending-panel compare-panel" aria-labelledby="compare-title">
+    <div className="spending-panel-heading"><div><h2 id="compare-title">Compared with last month</h2><p>{now} against {before}</p></div></div>
+    <div className="compare-totals">
+      <div><span>{now}</span><strong>{total(result.current)}</strong></div>
+      <div><span>{before}</span><strong>{total(result.previous)}</strong></div>
+      <div><span>Difference</span><Change amount={result.difference} /></div>
+    </div>
+    {result.categories.length ? <table className="compare-table">
+      <caption className="sr-only">Spending by category, {now} compared with {before}</caption>
+      <thead><tr><th scope="col">Category</th><th scope="col">{now}</th><th scope="col">{before}</th><th scope="col">Change</th></tr></thead>
+      <tbody>{result.categories.map(row => <tr key={row.name}><th scope="row">{row.name}</th><td>{cash(row.current)}</td><td>{cash(row.previous)}</td><td><Change amount={row.difference} /></td></tr>)}</tbody>
+    </table> : <p className="compare-empty">No expenses in {now} or {before} yet.</p>}
+  </section>
+}
+
 export default function SpendingHistory({ entries, categories: savedCategories, onEdit, onDelete }: Props) {
   const nameOf = (entry: Transaction) => findCategory(savedCategories, entry.categoryId).name
   const expenses = useMemo(() => newestFirst(entries.filter(entry => entry.kind === 'expense')), [entries])
@@ -129,6 +157,7 @@ export default function SpendingHistory({ entries, categories: savedCategories, 
     <div className="spending-header"><div><h1>Spending history</h1><p className="spending-subtitle">See where your money went, one day at a time.</p></div><div className="spending-header-actions"><label className="spending-select"><span className="sr-only">Summary month</span><select value={month} onChange={event => setMonth(event.target.value)}>{months.map(item => <option key={item} value={item}>{monthLabel(item)}</option>)}</select></label></div></div>
     <section className="spending-stats" aria-label="Spending summary"><article className="spending-stat spent-stat"><span>Spent this month</span><strong>{cash(spent)}</strong><small>{new Date(`${month}-01T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</small><i className="stat-orbit one" /><i className="stat-orbit two" /></article><article className="spending-stat"><span>Transactions</span><strong>{monthly.length}</strong><small>Recorded this month</small></article><article className="spending-stat"><span>Top category</span><strong>{topCategory?.[0] ?? '—'}</strong><small>{topCategory ? `${cash(topCategory[1])} · ${Math.round(topCategory[1] / spent * 100)}% of spending` : 'No category yet'}</small></article></section>
     <div className="spending-charts"><Trend entries={monthly} month={month} /><Categories entries={monthly} month={month} nameOf={nameOf} /></div>
+    <MonthComparison entries={entries} month={month} nameOf={nameOf} />
     <section className="spending-expenses" aria-labelledby="past-expenses-title"><div className="expenses-heading"><div><h2 id="past-expenses-title">Past expenses</h2><p>Newest first · date, category, name and amount</p></div><div className="expense-filters"><details className="date-filter" ref={dateFilterRef}><summary aria-label={dateFrom && dateTo ? `Filter expense dates: ${fullDate(dateFrom)} to ${fullDate(dateTo)}` : 'Filter expense dates: all dates'}>{dateFrom && dateTo ? `${shortDate(dateFrom)} – ${shortDate(dateTo)}` : 'All dates'}</summary><form className="date-filter-panel" onSubmit={applyDateRange} noValidate><div className="date-filter-fields"><label>From<input type="date" name="from" value={draftFrom} aria-invalid={!!rangeError} onChange={event => { setDraftFrom(event.target.value); setRangeError('') }} /></label><label>To<input type="date" name="to" value={draftTo} aria-invalid={!!rangeError} onChange={event => { setDraftTo(event.target.value); setRangeError('') }} /></label></div>{rangeError && <p className="date-filter-error" role="alert">{rangeError}</p>}<div className="date-filter-actions"><button type="button" onClick={clearDateRange}>Clear</button><button type="submit">Apply dates</button></div></form></details><label className="spending-select"><span className="sr-only">Filter expense categories</span><select value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}><option value="all">All categories</option>{categories.map(item => <option key={item}>{item}</option>)}</select></label></div></div>
       {filtered.length ? <div className="expenses-card"><div className="expenses-table-heading"><span>Expense</span><span>Category</span><span>Date</span><span>Amount</span></div><div className="expenses-list" key={`${dateFrom}:${dateTo}:${categoryFilter}`} role="region" aria-label="Past expenses list" tabIndex={filtered.length > 5 ? 0 : undefined}>{filtered.map(entry => <div className="expense-row" key={entry.id}><div className="expense-name"><span className={`expense-avatar category-${entry.categoryId}`}>{entry.title.charAt(0).toUpperCase()}</span><div><strong>{entry.title}</strong><small>{nameOf(entry)} · {fullDate(entry.date)}</small></div></div><span className="expense-category">{nameOf(entry)}</span><time dateTime={entry.date}>{fullDate(entry.date)}</time><strong className="expense-value">−{cash(entry.amount)}</strong><div className="expense-row-actions"><button aria-label={`Edit ${entry.title}`} title="Edit expense" onClick={() => onEdit(entry)}><Pencil size={15} /></button><button aria-label={`Delete ${entry.title}`} title="Delete expense" onClick={() => onDelete(entry)}><Trash2 size={15} /></button></div></div>)}</div><div className="expenses-footer"><span>{filtered.length} {filtered.length === 1 ? 'expense' : 'expenses'}</span>{filtered.length > 5 && <span>Scroll to see older expenses</span>}</div></div> : <div className="expenses-empty"><div className="empty-wallet" aria-hidden="true"><span /><i /></div><h3>{expenses.length ? 'No matching expenses' : 'No expenses yet'}</h3><p>{expenses.length ? 'Try another date or category to find your expenses.' : 'Add your first expense from Home to start your spending story.'}</p></div>}
     </section>

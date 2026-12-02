@@ -53,6 +53,38 @@ export function monthlySpending(entries: Transaction[], month: string): number {
   return Math.round(total(entries, 'expense', month) * 100) / 100
 }
 
+// 'YYYY-MM' of the month before; January rolls back to December of the year before.
+export function previousMonth(month: string): string {
+  const [year, number] = month.split('-').map(Number)
+  return number === 1 ? `${year - 1}-12` : `${year}-${String(number - 1).padStart(2, '0')}`
+}
+
+export type CategoryComparison = { name: string; current: number; previous: number; difference: number }
+
+const cents = (amount: number) => Math.round(amount * 100) / 100
+
+// Expense totals for a month against the month before, overall and per category name.
+// difference is current minus previous: above zero means more was spent this month.
+export function compareMonths(entries: Transaction[], month: string, nameOf: (entry: Transaction) => string) {
+  const before = previousMonth(month)
+  const byName = new Map<string, CategoryComparison>()
+  for (const entry of entries) {
+    if (entry.kind !== 'expense') continue
+    const side = entry.date.startsWith(month) ? 'current' : entry.date.startsWith(before) ? 'previous' : null
+    if (!side) continue
+    const name = nameOf(entry)
+    const row = byName.get(name) ?? { name, current: 0, previous: 0, difference: 0 }
+    row[side] += entry.amount
+    byName.set(name, row)
+  }
+  const categories = [...byName.values()]
+    .map(row => ({ ...row, current: cents(row.current), previous: cents(row.previous), difference: cents(row.current - row.previous) }))
+    .sort((a, b) => Math.max(b.current, b.previous) - Math.max(a.current, a.previous) || a.name.localeCompare(b.name))
+  const current = monthlySpending(entries, month)
+  const previous = monthlySpending(entries, before)
+  return { month, previousMonth: before, current, previous, difference: cents(current - previous), categories }
+}
+
 export function getSummary(entries: Transaction[], startingEntries: Transaction[], startingBalance: number, month: string) {
   const incomeDelta = total(entries, 'income') - total(startingEntries, 'income')
   const expenseDelta = total(entries, 'expense') - total(startingEntries, 'expense')

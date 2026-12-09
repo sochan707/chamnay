@@ -3,6 +3,11 @@ import type { Transaction } from '../data/demo'
 // Monthly spending limit per expense category id, in dollars.
 export type BudgetLimits = Record<string, number>
 
+export function validateMonthlyPlan(amount: string): string | undefined {
+  const value = Number(amount)
+  if (!/^\d+(\.\d{1,2})?$/.test(amount.trim()) || !Number.isFinite(value) || value <= 0) return 'Enter an amount above zero, with up to two decimal places.'
+}
+
 export function validateLimit(amount: string): string | undefined {
   const value = Number(amount)
   if (!/^\d+(\.\d{1,2})?$/.test(amount.trim()) || !Number.isFinite(value) || value <= 0) return 'Enter a limit above zero, with up to two decimal places.'

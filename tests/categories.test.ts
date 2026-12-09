@@ -3,7 +3,8 @@ import {
   addCustomCategory, defaultCategories, removeCustomCategory,
   updateCustomCategory, validateCategory, type CategoryInput,
 } from '../src/lib/categories'
-import { LEDGER_KEY_V1, LEDGER_KEY_V2, migrateLedgerV1, readLedger } from '../src/lib/ledger'
+import { demoTransactions } from '../src/data/demo'
+import { createInitialLedger, LEDGER_KEY_V1, LEDGER_KEY_V2, migrateLedgerV1, readLedger } from '../src/lib/ledger'
 
 const input: CategoryInput = { name: 'Study supplies', icon: 'book', color: 'blue' }
 
@@ -33,6 +34,43 @@ describe('category rules', () => {
 })
 
 describe('ledger migration and recovery', () => {
+  it('starts with an empty ledger and zero balance', () => {
+    const ledger = readLedger({ getItem: () => null })
+    expect(ledger.entries).toEqual([])
+    expect(ledger.startingEntries).toEqual([])
+    expect(ledger.startingBalance).toBe(0)
+    expect(ledger.monthlyPlan).toBe(500)
+  })
+
+  it('loads older ledgers with the default monthly plan', () => {
+    const { monthlyPlan: _plan, ...oldLedger } = createInitialLedger()
+    const saved = readLedger({ getItem: key => key === LEDGER_KEY_V2 ? JSON.stringify(oldLedger) : null })
+    expect(saved.monthlyPlan).toBe(500)
+  })
+
+  it('clears an untouched saved sample ledger that still shows $384.50', () => {
+    const ledger = createInitialLedger()
+    ledger.startingBalance = 384.5
+    ledger.entries = demoTransactions.map(entry => ({ ...entry, date: '2026-11-04' }))
+    ledger.startingEntries = ledger.entries.map(entry => ({ ...entry }))
+    const { startingBalance: _balance, ...oldLedger } = ledger
+    for (const savedLedger of [ledger, oldLedger]) {
+      const saved = readLedger({ getItem: key => key === LEDGER_KEY_V2 ? JSON.stringify(savedLedger) : null })
+      expect(saved.startingBalance).toBe(0)
+      expect(saved.entries).toEqual([])
+      expect(saved.startingEntries).toEqual([])
+    }
+  })
+
+  it('keeps the original balance and entries for an edited saved ledger', () => {
+    const ledger = createInitialLedger()
+    ledger.entries = [{ id: 'own-income', title: 'Allowance', categoryId: null, date: '2026-11-04', amount: 25, kind: 'income' }]
+    const { startingBalance: _balance, ...oldLedger } = ledger
+    const saved = readLedger({ getItem: key => key === LEDGER_KEY_V2 ? JSON.stringify(oldLedger) : null })
+    expect(saved.startingBalance).toBe(384.5)
+    expect(saved.entries).toEqual(ledger.entries)
+  })
+
   it('migrates V1 names to stable ids and sends unknown names to Uncategorized', () => {
     const legacy = {
       entries: [
@@ -45,6 +83,7 @@ describe('ledger migration and recovery', () => {
     }
     const migrated = migrateLedgerV1(legacy)!
     expect(migrated.entries.map(entry => entry.categoryId)).toEqual(['food', 'uncategorized', null])
+    expect(migrated.startingBalance).toBe(384.5)
   })
 
   it('prefers valid V2 data, falls back from corrupt V2 to V1, and never throws on corrupt storage', () => {

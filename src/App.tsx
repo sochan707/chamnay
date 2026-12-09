@@ -4,7 +4,7 @@ import {
   ArrowRight, BellRing, BookOpen, Bus, Coffee, Gamepad2, Gauge, Gift, HeartPulse, House, Pencil, PieChart, Plus,
   ReceiptText, Shapes, ShoppingBag, Tag, Trash2, Utensils, X, type LucideIcon,
 } from 'lucide-react'
-import { demoBudget, type Transaction } from './data/demo'
+import { type Transaction } from './data/demo'
 import {
   CATEGORY_COLOR_KEYS, CATEGORY_ICON_KEYS, addCustomCategory, categoryIdFromLegacyName, findCategory,
   removeCustomCategory, updateCustomCategory, validateCategory,
@@ -12,7 +12,7 @@ import {
 } from './lib/categories'
 import { DATE_RANGE_LABELS, deleteEntry, filterEntries, getSummary, hasFilters, localDate, NO_FILTERS, saveEntry, validateEntry, type DateRange, type EntryFilters, type EntryForm, type FormErrors } from './lib/expenses'
 import { readLedger, writeLedger, type LedgerV2 } from './lib/ledger'
-import { limitStatus, removeLimit, setLimit, validateLimit, type BudgetLimits } from './lib/budgets'
+import { limitStatus, removeLimit, setLimit, validateLimit, validateMonthlyPlan, type BudgetLimits } from './lib/budgets'
 import { Button } from '@/components/ui/button'
 import { Eye, EyeOff, Monitor, Moon, Sun } from 'lucide-react'
 import { applyPalette, applyTheme, PALETTES, readPalette, readTheme, savePalette, saveTheme, systemPrefersDark, type Palette, type ThemeChoice } from './lib/theme'
@@ -191,11 +191,25 @@ function Planned({ title }: { title: string }) {
   return <section className="planned"><h1>{title}</h1><p>This part of Chamnay is planned for a future prototype step.</p><Link to="/">Back to Home</Link></section>
 }
 
-function Summary({ balance, spent }: { balance: number; spent: number }) {
-  const percent = Math.round(spent / demoBudget.monthlyBudget * 100)
+function Summary({ balance, spent, monthlyPlan, onMonthlyPlanChange }: { balance: number; spent: number; monthlyPlan: number; onMonthlyPlanChange: (amount: number) => void }) {
+  const percent = Math.round(spent / monthlyPlan * 100)
   const [hidden, setHidden] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [error, setError] = useState<string | undefined>()
   const negative = balance < 0
-  return <section className="summary" aria-label="Monthly money summary"><div className={`balance${negative ? ' negative' : ''}`}><div className="balance-copy"><span>Available balance <button type="button" className="balance-toggle" aria-pressed={hidden} aria-label={hidden ? 'Show balance' : 'Hide balance'} onClick={() => setHidden(h => !h)}>{hidden ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}</button></span><strong data-testid="balance-amount">{hidden ? '$••••' : money(balance)}</strong><p>{hidden ? 'Balance hidden.' : negative ? 'You’re below zero. Spending is more than income.' : 'Here’s what you have left to work with.'}</p></div><div className="balance-art" aria-hidden="true"><img src={figmaIcon(2)} alt="" /><i className="bubble small" /><i className="bubble medium" /><i className="bubble large" /></div></div><div className="plan"><div className="plan-values"><div><span>Spent this month</span><strong>{money(spent)}</strong></div><div><span>Monthly plan</span><strong>{money(demoBudget.monthlyBudget)}</strong></div></div><div className="progress-label"><span>Budget used</span><strong>{percent}%</strong></div><div className="progress"><span style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} /></div></div></section>
+  function savePlan(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const nextError = validateMonthlyPlan(draft)
+    setError(nextError)
+    if (nextError) return
+    onMonthlyPlanChange(Number(draft))
+    setEditing(false)
+  }
+  return <>
+    <section className="summary" aria-label="Monthly money summary"><div className={`balance${negative ? ' negative' : ''}`}><div className="balance-copy"><span>Available balance <button type="button" className="balance-toggle" aria-pressed={hidden} aria-label={hidden ? 'Show balance' : 'Hide balance'} onClick={() => setHidden(h => !h)}>{hidden ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}</button></span><strong data-testid="balance-amount">{hidden ? '$••••' : money(balance)}</strong><p>{hidden ? 'Balance hidden.' : negative ? 'You’re below zero. Spending is more than income.' : 'Here’s what you have left to work with.'}</p></div><div className="balance-art" aria-hidden="true"><img src={figmaIcon(2)} alt="" /><i className="bubble small" /><i className="bubble medium" /><i className="bubble large" /></div></div><div className="plan"><div className="plan-values"><div><span>Spent this month</span><strong>{money(spent)}</strong></div><div><span className="plan-value-label">Monthly plan <button type="button" className="edit-plan" aria-label="Edit monthly plan" onClick={() => { setDraft(monthlyPlan.toFixed(2)); setError(undefined); setEditing(true) }}><Pencil size={14} aria-hidden="true" /></button></span><strong data-testid="monthly-plan-amount">{money(monthlyPlan)}</strong></div></div><div className="progress-label"><span>Budget used</span><strong>{percent}%</strong></div><div className="progress"><span style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} /></div></div></section>
+    {editing && <Modal onClose={() => setEditing(false)} labelledBy="monthly-plan-dialog-title"><div className="dialog-heading"><h2 id="monthly-plan-dialog-title">Edit monthly plan</h2><button type="button" aria-label="Close" onClick={() => setEditing(false)}><X size={18} /></button></div><form noValidate onSubmit={savePlan}><label>Monthly plan amount<input data-autofocus type="number" inputMode="decimal" min="0.01" step="0.01" value={draft} aria-invalid={!!error} aria-describedby={error ? 'monthly-plan-error' : undefined} onChange={event => { setDraft(event.target.value); setError(undefined) }} /></label>{error && <small className="field-error" id="monthly-plan-error" role="alert">{error}</small>}<div className="plan-edit-actions"><Button type="button" onClick={() => setEditing(false)}>Cancel</Button><Button type="submit" className="save-entry">Save plan</Button></div></form></Modal>}
+  </>
 }
 
 function displayDate(date: string, today: string) {
@@ -269,7 +283,7 @@ function Home({ historyOnly = false, ledger, setLedger, lowBalanceThreshold, sav
     try { localStorage.setItem(shortcutsStorageKey, JSON.stringify(shortcuts)) } catch { /* Browser storage may be disabled. */ }
   }, [shortcuts])
   const month = today.slice(0, 7)
-  const summary = getSummary(entries, startingEntries, demoBudget.balance, month)
+  const summary = getSummary(entries, startingEntries, ledger.startingBalance, month)
   const matchingShortcuts = shortcuts.filter(shortcut => `${shortcut.title} ${findCategory(categories, shortcut.categoryId).name}`.toLowerCase().includes(shortcutSearch.trim().toLowerCase()))
   // Drop picks for categories deleted in Settings so they cannot hide every entry.
   const activeFilters = useMemo(() => ({ ...filters, categoryIds: filters.categoryIds.filter(id => categories.some(category => category.id === id)) }), [filters, categories])
@@ -360,14 +374,14 @@ function Home({ historyOnly = false, ledger, setLedger, lowBalanceThreshold, sav
   const selectedCategory = form.categoryId ? findCategory(categories, form.categoryId) : null
   return <>
     {historyOnly ? <SpendingHistory entries={entries} categories={categories} onEdit={open} onDelete={setDeleteTarget} /> : <>
-    <Summary {...summary} />
+    <Summary {...summary} monthlyPlan={ledger.monthlyPlan} onMonthlyPlanChange={amount => setLedger(old => ({ ...old, monthlyPlan: amount }))} />
     <QuickExpenses shortcuts={shortcuts} categories={categories} onChoose={chooseShortcut} onManage={() => openShortcutManager()} />
     {lowBalanceThreshold !== null && isLowBalance(summary.balance, lowBalanceThreshold) && <div className="low-balance-alert" role="alert"><BellRing size={20} aria-hidden="true" /><div><strong>Low balance</strong><p>Your available balance of {money(summary.balance)} is below your {money(lowBalanceThreshold)} alert threshold.</p></div><Link to="/settings">Change alert</Link></div>}
     <div className="lower"><section className="activity" aria-labelledby="activity-title"><div className="activity-heading"><h2 id="activity-title">Money in &amp; out</h2><Button className="add-entry" onClick={() => open()}><img src={figmaIcon(3)} alt="" />Add entry</Button></div><div className="filters"><div className="filter-group"><details ref={dateMenu} className="filter date-filter"><summary aria-label={`Filter by date: ${DATE_RANGE_LABELS[filters.range]}`}><img src={figmaIcon(4)} alt="" /><span>{DATE_RANGE_LABELS[filters.range]}</span><img className="chevron" src={figmaIcon(5)} alt="" /></summary><div className="filter-options" role="listbox" aria-label="Date ranges">{(Object.entries(DATE_RANGE_LABELS) as [DateRange, string][]).map(([rangeKey, label]) => <button key={rangeKey} type="button" role="option" aria-selected={filters.range === rangeKey} className={`filter-option ${filters.range === rangeKey ? 'active' : ''}`} onClick={() => { setFilters(old => ({ ...old, range: rangeKey })); if (dateMenu.current) dateMenu.current.open = false }}><span>{label}</span></button>)}</div><select className="sr-only" aria-label="Filter by date" value={filters.range} onChange={event => setFilters(old => ({ ...old, range: event.target.value as DateRange }))}>{(Object.entries(DATE_RANGE_LABELS) as [DateRange, string][]).map(([rangeKey, label]) => <option key={rangeKey} value={rangeKey}>{label}</option>)}</select></details><details ref={categoryMenu} className="filter category-filter"><summary aria-label={`Filter by category: ${categoryLabel}`}>{categoryLabel}<img className="chevron" src={figmaIcon(5)} alt="" /></summary><fieldset><legend className="sr-only">Show categories</legend>{categories.map(category => <label key={category.id}><input type="checkbox" checked={activeFilters.categoryIds.includes(category.id)} onChange={() => toggleCategory(category.id)} />{category.name}</label>)}</fieldset></details>{hasFilters(activeFilters) && <button type="button" className="clear-filters" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button>}</div><div className="month"><img src={figmaIcon(1)} alt="" /><span>{new Date(`${today}T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</span></div></div>{filters.range === 'custom' && <div className="date-range"><label>From<input type="date" value={filters.from} onChange={event => setFilters(old => ({ ...old, from: event.target.value }))} /></label><label>To<input type="date" value={filters.to} onChange={event => setFilters(old => ({ ...old, to: event.target.value }))} /></label></div>}<div className="entry-list">{visible.length ? visible.map(entry => {
       const category = findCategory(categories, entry.categoryId)
       return <div className="entry" key={entry.id}>{entry.kind === 'income' ? <span className="entry-icon income"><img src={figmaIcon(9)} alt="" /></span> : <CategoryMark category={category} />}<div className="entry-info"><strong>{entry.title}</strong><small>{entry.kind === 'income' ? 'Income source' : category.name} · {displayDate(entry.date, today)}</small></div><strong className={`entry-amount ${entry.kind}`}>{entry.kind === 'income' ? '+' : '−'}{money(entry.amount)}</strong><div className="entry-actions"><button aria-label={`Edit ${entry.title}`} onClick={() => open(entry)}><img src={figmaIcon(7)} alt="" /></button><button aria-label={`Delete ${entry.title}`} onClick={() => setDeleteTarget(entry)}><img src={figmaIcon(8)} alt="" /></button></div></div>
     }) : <p className="entry-empty">No entries match these filters.</p>}</div><div className="activity-footer"><Link className="view-history" to="/history">View all spending <ArrowRight aria-hidden="true" size={15} /></Link></div></section><aside className="ahead" aria-labelledby="ahead-title"><div className="ahead-heading"><h2 id="ahead-title">A little look ahead</h2><img src={figmaIcon(10)} alt="" /></div><div className="ahead-grid"><article className="ahead-card bill"><span className="ahead-icon"><img src={figmaIcon(11)} alt="" /></span><small>{nextBill ? 'Coming up' : 'Bill reminders'}</small><h3>{nextBill?.name ?? 'No bills yet'}</h3><p>{nextBill ? `Due ${displayDate(nextBill.dueDate, today)}` : 'Plan your next payment'}</p>{nextBill && <strong className="bill-amount">{money(nextBill.amount)}</strong>}<Link to="/bills">{nextBill ? 'View bills' : 'Add a reminder'} <img src={figmaIcon(12)} alt="" /></Link></article><article className="ahead-card savings"><span className="ahead-icon"><img src={figmaIcon(13)} alt="" /></span><small>{primaryGoal ? primaryGoal.name : 'Savings goal'}</small>{primaryGoal ? <><h3>{money(primaryGoal.savedAmount)} <span>of {money(primaryGoal.targetAmount)}</span></h3><div className="savings-progress"><span style={{ width: `${primaryGoalProgress?.clampedPercent ?? 0}%` }} /></div></> : <><h3>No goal yet</h3><p>Set a target to track your progress.</p></>}<Link to="/savings">{primaryGoal ? (savingsGoals.length > 1 ? `See all ${savingsGoals.length} goals` : 'See your goal') : 'Set a goal'} <img src={figmaIcon(14)} alt="" /></Link></article></div></aside></div>
-    <p className="sample-note">Sample starting figures for this prototype. Your changes are saved in this browser.</p></>}
+    <p className="sample-note">Your entries are saved in this browser.</p></>}
     {shortcutManagerOpen && <Modal onClose={() => setShortcutManagerOpen(false)} labelledBy="shortcut-dialog-title" className="shortcut-dialog"><div className="dialog-heading"><div><h2 id="shortcut-dialog-title">Manage quick expenses</h2><p>Shortcuts save a name, category, and amount for next time.</p></div><button type="button" aria-label="Close" onClick={() => setShortcutManagerOpen(false)}><X size={18} /></button></div>
       {!shortcutFormOpen && <>
         {shortcuts.length > 4 && <label className="shortcut-search">Search shortcuts<input type="search" value={shortcutSearch} onChange={event => setShortcutSearch(event.target.value)} placeholder="Name or category" /></label>}

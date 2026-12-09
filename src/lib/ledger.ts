@@ -69,8 +69,13 @@ export function createInitialLedger(): LedgerV2 {
 }
 
 function resetUntouchedDemo(ledger: LedgerV2): LedgerV2 {
-  if (ledger.startingBalance !== legacyStartingBalance) return ledger
   const { entries, startingEntries } = ledger
+  // An empty ledger is a fresh $0 starting point. This also clears the old
+  // sample opening balance that could remain after its entries were deleted.
+  if (entries.length === 0) {
+    return { ...ledger, startingEntries: [], startingBalance: 0 }
+  }
+  if (ledger.startingBalance !== legacyStartingBalance) return ledger
   const unchanged = entries.length === startingEntries.length && entries.every((entry, index) => {
     const original = startingEntries[index]
     return entry.id === original.id && entry.title === original.title && entry.categoryId === original.categoryId

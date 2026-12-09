@@ -97,6 +97,11 @@ a { color:inherit }
 .plan-values div { display:flex; flex-direction:column; gap:6px }
 .plan-values span,.progress-label { color:var(--soft); font-size:12px }
 .plan-values strong { color:var(--ink); font-size:22px; font-weight:600; letter-spacing:-.55px }
+.plan-value-label { display:flex; align-items:center; gap:6px }
+.edit-plan { display:inline-grid; place-items:center; width:24px; height:24px; padding:0; border:0; border-radius:6px; background:transparent; color:inherit; cursor:pointer }
+.edit-plan:hover,.edit-plan:focus-visible { background:var(--rose-ring) }
+.plan-edit-actions { display:flex; justify-content:flex-end; gap:10px }
+.plan-edit-actions button { min-height:40px }
 .progress-label { display:flex; justify-content:space-between; margin-top:22px }
 .progress-label strong { color:var(--ink); font-weight:600 }
 .progress { flex:none; height:7px; margin-top:9px; border-radius:99px; background:var(--rose-ring); overflow:hidden }

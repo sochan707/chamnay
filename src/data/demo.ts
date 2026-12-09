@@ -21,8 +21,10 @@ export const demoTransactions: Transaction[] = [
 ]
 
 export const demoBudget = {
-  balance: 384.5,
   monthlyBudget: 500,
   savingsTarget: 300,
   savingsCurrent: 180,
 }
+
+// Ledgers saved before starting balances were stored used this fixed amount.
+export const legacyStartingBalance = 384.5

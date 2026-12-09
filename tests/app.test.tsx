@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import App from '../src/App'
+import { demoTransactions } from '../src/data/demo'
 import { addCustomCategory, defaultCategories } from '../src/lib/categories'
 import { createInitialLedger, LEDGER_KEY_V2 } from '../src/lib/ledger'
 
@@ -85,15 +86,26 @@ describe('expense category experience', () => {
 })
 
 describe('current balance', () => {
+  it('shows zero when reopening an untouched sample ledger', () => {
+    const ledger = createInitialLedger()
+    ledger.startingBalance = 384.5
+    ledger.entries = demoTransactions.map(entry => ({ ...entry }))
+    ledger.startingEntries = demoTransactions.map(entry => ({ ...entry }))
+    localStorage.setItem(LEDGER_KEY_V2, JSON.stringify(ledger))
+    renderApp()
+    expect(screen.getByTestId('balance-amount')).toHaveTextContent('$0.00')
+    expect(screen.queryByText('Lunch at Green Bowl')).not.toBeInTheDocument()
+  })
+
   it('hides and shows the balance, and flags a balance below zero', async () => {
     const user = userEvent.setup()
     renderApp()
     const amount = screen.getByTestId('balance-amount')
-    expect(amount).toHaveTextContent('$384.50')
+    expect(amount).toHaveTextContent('$0.00')
     await user.click(screen.getByRole('button', { name: 'Hide balance' }))
     expect(amount).toHaveTextContent('$••••')
     await user.click(screen.getByRole('button', { name: 'Show balance' }))
-    expect(amount).toHaveTextContent('$384.50')
+    expect(amount).toHaveTextContent('$0.00')
 
     await user.click(screen.getByRole('button', { name: /add entry/i }))
     const dialog = screen.getByRole('dialog', { name: /add entry/i })
@@ -101,8 +113,42 @@ describe('current balance', () => {
     await user.type(within(dialog).getByLabelText('Amount'), '500')
     await user.selectOptions(within(dialog).getByLabelText('Category'), 'food')
     await user.click(within(dialog).getByRole('button', { name: /save entry/i }))
-    expect(amount).toHaveTextContent('−$115.50')
+    expect(amount).toHaveTextContent('−$500.00')
     expect(screen.getByText(/below zero/i)).toBeInTheDocument()
+  })
+})
+
+describe('monthly plan', () => {
+  it('edits the plan, updates budget used, and keeps the amount after reopening', async () => {
+    const user = userEvent.setup()
+    const { unmount } = renderApp()
+    expect(screen.getByTestId('monthly-plan-amount')).toHaveTextContent('$500.00')
+    await user.click(screen.getByRole('button', { name: /add entry/i }))
+    const entryDialog = screen.getByRole('dialog', { name: /add entry/i })
+    await user.type(within(entryDialog).getByLabelText('Title'), 'Supplies')
+    await user.type(within(entryDialog).getByLabelText('Amount'), '100')
+    await user.selectOptions(within(entryDialog).getByLabelText('Category'), 'food')
+    await user.click(within(entryDialog).getByRole('button', { name: /save entry/i }))
+    expect(screen.getByText('20%')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Edit monthly plan' }))
+    const planDialog = screen.getByRole('dialog', { name: 'Edit monthly plan' })
+    const amount = within(planDialog).getByLabelText('Monthly plan amount')
+    await user.clear(amount)
+    await user.type(amount, '0')
+    await user.click(within(planDialog).getByRole('button', { name: 'Save plan' }))
+    expect(within(planDialog).getByRole('alert')).toHaveTextContent(/above zero/i)
+    await user.clear(amount)
+    await user.type(amount, '200')
+    await user.click(within(planDialog).getByRole('button', { name: 'Save plan' }))
+    expect(screen.getByTestId('monthly-plan-amount')).toHaveTextContent('$200.00')
+    expect(screen.getByText('50%')).toBeInTheDocument()
+    expect(screen.getByTestId('balance-amount')).toHaveTextContent('−$100.00')
+
+    unmount()
+    renderApp()
+    expect(screen.getByTestId('monthly-plan-amount')).toHaveTextContent('$200.00')
+    expect(screen.getByText('50%')).toBeInTheDocument()
   })
 })
 
@@ -153,6 +199,10 @@ describe('appearance', () => {
 describe('spending history filters', () => {
   it('filters by several categories, shows a message when nothing matches, and clears all filters', async () => {
     const user = userEvent.setup()
+    const ledger = createInitialLedger()
+    ledger.entries = demoTransactions
+    ledger.startingEntries = demoTransactions
+    localStorage.setItem(LEDGER_KEY_V2, JSON.stringify(ledger))
     renderApp()
     const list = () => document.querySelector('.entry-list') as HTMLElement
     const total = within(list()).getAllByRole('button', { name: /^Edit / }).length
@@ -197,7 +247,7 @@ describe('monthly limits', () => {
     ledger.entries = []
     ledger.startingEntries = []
     localStorage.setItem(LEDGER_KEY_V2, JSON.stringify(ledger))
-    renderApp()
+    renderApp('/settings')
     expect(screen.getByText(/no limits yet/i)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /set limit/i }))
     const dialog = screen.getByRole('dialog', { name: /set limit/i })
@@ -208,25 +258,29 @@ describe('monthly limits', () => {
     await user.clear(within(dialog).getByRole('spinbutton'))
     await user.type(within(dialog).getByRole('spinbutton'), '10')
     await user.click(within(dialog).getByRole('button', { name: /save limit/i }))
-    const panel = screen.getByRole('region', { name: /monthly limits/i })
-    expect(within(panel).getByText('$0.00 of $10.00')).toBeInTheDocument()
-    expect(within(panel).getByText('$10.00 left')).toBeInTheDocument()
+    const panel = () => screen.getByRole('region', { name: /monthly limits/i })
+    expect(within(panel()).getByText('$0.00 of $10.00')).toBeInTheDocument()
+    expect(within(panel()).getByText('$10.00 left')).toBeInTheDocument()
 
+    await user.click(screen.getAllByRole('link', { name: 'Home' })[0])
     await user.click(screen.getByRole('button', { name: /add entry/i }))
     const entry = screen.getByRole('dialog', { name: /add entry/i })
     await user.type(within(entry).getByLabelText('Title'), 'Big lunch')
     await user.type(within(entry).getByLabelText('Amount'), '12.50')
     await user.selectOptions(within(entry).getByLabelText('Category'), 'food')
     await user.click(within(entry).getByRole('button', { name: /save entry/i }))
-    expect(within(panel).getByText('$2.50 over')).toBeInTheDocument()
+    await user.click(screen.getAllByRole('link', { name: 'Settings' })[0])
+    expect(within(panel()).getByText('$2.50 over')).toBeInTheDocument()
 
+    await user.click(screen.getAllByRole('link', { name: 'Home' })[0])
     await user.click(screen.getByRole('button', { name: /delete Big lunch/i }))
     await user.click(screen.getByRole('button', { name: /delete entry/i }))
-    expect(within(panel).getByText('$0.00 of $10.00')).toBeInTheDocument()
-    expect(within(panel).getByText('$10.00 left')).toBeInTheDocument()
+    await user.click(screen.getAllByRole('link', { name: 'Settings' })[0])
+    expect(within(panel()).getByText('$0.00 of $10.00')).toBeInTheDocument()
+    expect(within(panel()).getByText('$10.00 left')).toBeInTheDocument()
 
-    await user.click(within(panel).getByRole('button', { name: /remove Food limit/i }))
-    expect(within(panel).getByText(/no limits yet/i)).toBeInTheDocument()
+    await user.click(within(panel()).getByRole('button', { name: /remove Food limit/i }))
+    expect(within(panel()).getByText(/no limits yet/i)).toBeInTheDocument()
   })
 })
 
